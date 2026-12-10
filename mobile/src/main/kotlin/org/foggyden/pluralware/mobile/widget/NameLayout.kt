@@ -33,8 +33,18 @@ internal object NameLayout {
         }
         // All of them in full if possible; else as many as can be shown, at the longest cap that shows them.
         val best = fits.first { it.shown == fits.maxOf(Fit::shown) }
-        // Not even one fits beside its "+N": show the first anyway, its line cut short.
-        return if (best.shown == 0) Fit(1, best.cap, listOf(shorten(names[0], width))) else best
+        return if (best.shown == 0) firstBesideCount(names, width) ?: best else best
+    }
+
+    /**
+     * Not even the shortest cap fits a name beside its "+N": the first name cut to
+     * what's left of the line, then the count; null if there's no room for both.
+     */
+    private fun firstBesideCount(names: List<String>, columns: Int): Fit? {
+        val rest = "+${names.size - 1}"
+        val room = columns - width(rest) - 1
+        if (room < MIN_NAME) return null
+        return Fit(1, room, listOf("${shorten(names[0], room)} $rest"))
     }
 
     /** [names]' first [shown] in lines no wider than [columns], then "+N" for the rest; null if that takes more than [rows]. */
@@ -42,11 +52,13 @@ internal object NameLayout {
         val lines = mutableListOf<String>()
         var line = ""
         for (i in 0 until shown) {
-            // Commas between names; none before "+N".
-            val piece = if (i < shown - 1) names[i] + "," else names[i]
+            // Commas between names, each leaving a column for its own; none before "+N".
+            val piece = if (i < shown - 1) shorten(names[i], columns - 1) + "," else names[i]
             line = when {
                 line.isEmpty() -> piece
                 width("$line $piece") <= columns -> "$line $piece"
+                // A row once started is never taken back: past the last one, this can't fit.
+                lines.size + 1 >= rows -> return null
                 else -> {
                     lines += line
                     piece
@@ -59,6 +71,7 @@ internal object NameLayout {
             line = when {
                 line.isEmpty() -> rest
                 width("$line $rest") <= columns -> "$line $rest"
+                lines.size + 1 >= rows -> return null
                 else -> {
                     lines += line
                     rest
@@ -114,6 +127,9 @@ internal object NameLayout {
     }
 
     private const val MIN_COLUMNS = 4
+
+    /** The fewest columns a name is cut to beside its "+N": a letter and "…". */
+    private const val MIN_NAME = 2
 
     private val WIDE_SCRIPTS = setOf(
         Character.UnicodeScript.HAN,

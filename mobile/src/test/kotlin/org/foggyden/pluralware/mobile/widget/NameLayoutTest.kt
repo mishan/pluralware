@@ -43,6 +43,26 @@ class NameLayoutTest {
     }
 
     @Test
+    fun `a name cut to fit leaves room for its comma`() {
+        assertEquals(
+            listOf("Alex…,", "Robe…,", "Morgan"),
+            NameLayout.lines(listOf("Alexis", "Robert", "Morgan"), columns = 6, rows = 4),
+        )
+    }
+
+    @Test
+    fun `with room for only one name, it's cut to leave room for the count`() {
+        val names = listOf("Alexandria", "Bartholomew", "Constantine")
+        assertEquals(listOf("Ale… +2"), NameLayout.lines(names, columns = 7, rows = 1))
+    }
+
+    @Test
+    fun `with no room for a name beside the count, the count is shown`() {
+        val names = List(120) { "Name$it" }
+        assertEquals(listOf("+120"), NameLayout.lines(names, columns = 4, rows = 1))
+    }
+
+    @Test
     fun `nobody to name takes no lines`() {
         assertEquals(emptyList<String>(), NameLayout.lines(emptyList(), columns = 20, rows = 3))
     }
