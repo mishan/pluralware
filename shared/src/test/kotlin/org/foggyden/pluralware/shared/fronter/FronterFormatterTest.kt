@@ -61,6 +61,14 @@ class FronterFormatterTest {
         assertEquals("Fronting: Alex", FronterFormatter.body(switch))
     }
 
+    @Test
+    fun `names lists every fronter in order, by display name, and nobody otherwise`() {
+        val switch = switchOf(member("Zara"), member(name = "Alexander", displayName = "Alex"), member("Bea"))
+        assertEquals(listOf("Zara", "Alex", "Bea"), FronterFormatter.names(switch))
+        assertEquals(emptyList<String>(), FronterFormatter.names(null))
+        assertEquals(emptyList<String>(), FronterFormatter.names(switchOf()))
+    }
+
     private fun switchOf(vararg members: Member) =
         Switch(uuid = "switch-uuid", timestamp = Instant.EPOCH, members = members.toList())
 

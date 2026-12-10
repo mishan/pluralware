@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import org.foggyden.pluralware.shared.repository.EncryptedPrefs
 
 /**
@@ -38,6 +41,8 @@ interface LastFronterCache {
  * [switchUuid], [switchAtEpochMillis] and [switchMembersHash] name the switch the line describes,
  * when there is one, so a sync notice about that same switch can be told
  * apart from news.
+ *
+ * [names] are the fronters the line names, every one, in order.
  */
 data class LastFronter(
     val text: String,
@@ -47,6 +52,7 @@ data class LastFronter(
     val switchUuid: String? = null,
     val switchAtEpochMillis: Long? = null,
     val switchMembersHash: String? = null,
+    val names: List<String> = emptyList(),
 )
 
 class InMemoryLastFronterCache(private var value: LastFronter? = null) : LastFronterCache {
@@ -76,6 +82,7 @@ class LastFronterStore private constructor(appContext: Context) : LastFronterCac
         LastFronter(
             text = text,
             description = prefs.getString(KEY_DESCRIPTION, null) ?: text,
+            names = prefs.getString(KEY_NAMES, null)?.let(::decodeNames).orEmpty(),
             fetchedAtEpochMillis = prefs.getLong(KEY_FETCHED_AT, 0L),
             tokenId = prefs.getString(KEY_TOKEN_ID, null) ?: return@withContext null,
             switchUuid = prefs.getString(KEY_SWITCH_UUID, null),
@@ -88,6 +95,7 @@ class LastFronterStore private constructor(appContext: Context) : LastFronterCac
         prefs.edit()
             .putString(KEY_TEXT, fronter.text)
             .putString(KEY_DESCRIPTION, fronter.description)
+            .putString(KEY_NAMES, Json.encodeToString(NAMES, fronter.names))
             .putLong(KEY_FETCHED_AT, fronter.fetchedAtEpochMillis)
             .putString(KEY_TOKEN_ID, fronter.tokenId)
             .putString(KEY_SWITCH_UUID, fronter.switchUuid)
@@ -108,11 +116,18 @@ class LastFronterStore private constructor(appContext: Context) : LastFronterCac
         private const val PREFS_FILE = "pluralware_last_fronter"
         private const val KEY_TEXT = "last_fronter_text"
         private const val KEY_DESCRIPTION = "last_fronter_description"
+        private const val KEY_NAMES = "last_fronter_names"
         private const val KEY_FETCHED_AT = "last_fronter_fetched_at"
         private const val KEY_TOKEN_ID = "last_fronter_token_id"
         private const val KEY_SWITCH_UUID = "last_fronter_switch_uuid"
         private const val KEY_SWITCH_AT = "last_fronter_switch_at"
         private const val KEY_SWITCH_MEMBERS = "last_fronter_switch_members"
+
+        private val NAMES = ListSerializer(String.serializer())
+
+        // A line cached before names were kept has none; its text still reads.
+        private fun decodeNames(json: String): List<String>? =
+            runCatching { Json.decodeFromString(NAMES, json) }.getOrNull()
 
         @Volatile private var instance: LastFronterStore? = null
 
