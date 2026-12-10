@@ -9,6 +9,8 @@ import androidx.glance.appwidget.testing.unit.assertHasStartActivityClickAction
 import androidx.glance.testing.unit.hasContentDescriptionEqualTo
 import androidx.glance.testing.unit.hasText
 import androidx.glance.testing.unit.hasTextEqualTo
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -32,7 +34,10 @@ class FronterWidgetContentTest {
         text = "Fronting: Alex",
         description = "Current fronter: Alex",
         since = Instant.parse("2026-11-17T22:04:00Z"),
+        names = listOf("Alex"),
     )
+    private val small = DpSize(180.dp, 70.dp)
+    private val wide = DpSize(320.dp, 70.dp)
 
     private val locale = Locale.getDefault()
 
@@ -47,9 +52,10 @@ class FronterWidgetContentTest {
     @Test
     fun `shows who's fronting and since what time, and opens the app`() = runGlanceAppWidgetUnitTest {
         setContext(context)
-        provideComposable { FronterWidgetContent(alex, clock, wide = false) }
+        provideComposable { FronterWidgetContent(alex, clock, small) }
 
-        onNode(hasTextEqualTo("Fronting: Alex")).assertExists()
+        onNode(hasTextEqualTo("Alex")).assertExists()
+        onNode(hasText("Fronting")).assertDoesNotExist()
         onNode(hasText("since 2:04")).assertExists()
         onNode(hasTextEqualTo("Fronter")).assertDoesNotExist()
         onNode(hasTextEqualTo("Switch")).assertDoesNotExist()
@@ -57,9 +63,31 @@ class FronterWidgetContentTest {
     }
 
     @Test
+    fun `a taller widget names more fronters, counting the rest`() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        val crew = listOf("Alex", "Bea", "Cam", "Dani", "Eli", "Fen", "Gus", "Hal", "Ivy", "Jo", "Kai", "Lu")
+        val many = alex.copy(text = "Fronting: Alex, Bea +10", names = crew)
+        val lines = { height: Int -> fitNames(crew, WidgetRoom(width = 156.dp, height = height.dp, fontScale = 1f)).lines }
+
+        provideComposable { FronterWidgetContent(many, clock, DpSize(180.dp, 200.dp)) }
+
+        assertEquals(listOf("Alex, Bea, Cam +9"), lines(22))
+        assertEquals(crew, lines(150).joinToString(" ").split(", ", ",", " ").filter { it.isNotEmpty() })
+        onNode(hasText("Lu")).assertExists()
+    }
+
+    @Test
+    fun `nobody fronting shows the line as it is`() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        provideComposable { FronterWidgetContent(alex.copy(text = "Switched out", names = emptyList()), clock, small) }
+
+        onNode(hasTextEqualTo("Switched out")).assertExists()
+    }
+
+    @Test
     fun `a switch from an earlier day shows its date`() = runGlanceAppWidgetUnitTest {
         setContext(context)
-        provideComposable { FronterWidgetContent(alex.copy(since = Instant.parse("2026-11-14T22:04:00Z")), clock, wide = false) }
+        provideComposable { FronterWidgetContent(alex.copy(since = Instant.parse("2026-11-14T22:04:00Z")), clock, small) }
 
         onNode(hasTextEqualTo("since Nov 14, 2026")).assertExists()
     }
@@ -67,7 +95,7 @@ class FronterWidgetContentTest {
     @Test
     fun `the wide size's Switch button opens the picker`() = runGlanceAppWidgetUnitTest {
         setContext(context)
-        provideComposable { FronterWidgetContent(alex, clock, wide = true) }
+        provideComposable { FronterWidgetContent(alex, clock, wide) }
 
         onNode(hasTextEqualTo("Switch"))
             .assertHasStartActivityClickAction(openApp(context), actionParametersOf(SCREEN to MainActivity.SCREEN_PICK))
@@ -76,7 +104,7 @@ class FronterWidgetContentTest {
     @Test
     fun `signed out, the wide size has no Switch button`() = runGlanceAppWidgetUnitTest {
         setContext(context)
-        provideComposable { FronterWidgetContent(PHONE_WORDING.setup, clock, wide = true) }
+        provideComposable { FronterWidgetContent(PHONE_WORDING.setup, clock, wide) }
 
         onNode(hasTextEqualTo("Switch")).assertDoesNotExist()
     }
@@ -84,7 +112,7 @@ class FronterWidgetContentTest {
     @Test
     fun `a last known line says so`() = runGlanceAppWidgetUnitTest {
         setContext(context)
-        provideComposable { FronterWidgetContent(alex.copy(title = "Last known"), clock, wide = false) }
+        provideComposable { FronterWidgetContent(alex.copy(title = "Last known"), clock, small) }
 
         onNode(hasTextEqualTo("Last known")).assertExists()
     }
