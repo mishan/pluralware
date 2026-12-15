@@ -16,12 +16,16 @@ import org.foggyden.pluralware.shared.settings.LastFronterCache
 /**
  * What a glanceable surface shows: a title, the fronter line, its screen-reader
  * text, and when the switch it describes started, if there is one.
+ *
+ * [names] are the fronters, in order, when there are any, for a surface with
+ * room to lay them out itself rather than show [text]'s first two.
  */
 data class FronterDisplay(
     val title: String,
     val text: String,
     val description: String,
     val since: Instant? = null,
+    val names: List<String> = emptyList(),
 )
 
 /** What each surface says when there's no token, or PluralKit rejected it: its own words, as the way to fix it differs. */
@@ -138,6 +142,7 @@ class FronterSource(
     private fun lineFor(switch: Switch?, token: PluralKitToken) = LastFronter(
         text = FronterFormatter.body(switch),
         description = FronterFormatter.contentDescription(switch),
+        names = FronterFormatter.names(switch),
         fetchedAtEpochMillis = clock(),
         tokenId = token.fingerprint,
         switchUuid = switch?.uuid,
@@ -148,9 +153,9 @@ class FronterSource(
     private fun LastFronter.toDisplay(lastKnown: Boolean): FronterDisplay {
         val since = switchAtEpochMillis?.let(Instant::ofEpochMilli)
         return if (lastKnown) {
-            FronterDisplay(title = "Last known", text = text, description = "Last known. $description", since = since)
+            FronterDisplay(title = "Last known", text = text, description = "Last known. $description", since = since, names = names)
         } else {
-            FronterDisplay(title = FronterFormatter.TITLE, text = text, description = description, since = since)
+            FronterDisplay(title = FronterFormatter.TITLE, text = text, description = description, since = since, names = names)
         }
     }
 

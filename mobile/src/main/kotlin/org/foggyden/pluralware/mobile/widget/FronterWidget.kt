@@ -7,7 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.Button
@@ -48,7 +50,8 @@ import org.foggyden.pluralware.shared.fronter.FronterFormatter
 
 /** Who's fronting and since when; the wide size adds a Switch button. See docs/complication-design.md. */
 class FronterWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, WIDE))
+    // Exact, so the fronters fill whatever room the widget is given, in both directions.
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val surfaces = PhoneWidgetSurfaces.get(context)
@@ -59,15 +62,15 @@ class FronterWidget : GlanceAppWidget() {
             val display by surfaces.display.collectAsState()
             GlanceTheme {
                 display?.let {
-                    FronterWidgetContent(it, Clock.systemDefaultZone(), wide = LocalSize.current.width >= WIDE.width)
+                    FronterWidgetContent(it, Clock.systemDefaultZone(), LocalSize.current)
                 }
             }
         }
     }
 
     companion object {
-        val SMALL = DpSize(110.dp, 40.dp)
-        val WIDE = DpSize(250.dp, 40.dp)
+        /** From this width on, the widget has a Switch button. */
+        val WIDE = 250.dp
     }
 }
 
@@ -89,33 +92,50 @@ internal fun openApp(context: Context): Intent =
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
 @Composable
-internal fun FronterWidgetContent(display: FronterDisplay, clock: Clock, wide: Boolean) {
+internal fun FronterWidgetContent(display: FronterDisplay, clock: Clock, size: DpSize) {
     val context = LocalContext.current
+    val wide = size.width >= FronterWidget.WIDE
+    // Signed out, the whole widget leads to Connect.
+    val switchButton = wide && display != PHONE_WORDING.setup
+    val title = display.title.takeIf { it != FronterFormatter.TITLE }
+    val since = display.since?.let { since(it, clock) }
+    val fontScale = context.resources.configuration.fontScale
+    val names = fitNames(
+        display.names,
+        room = WidgetRoom(
+            width = size.width - HORIZONTAL_PADDING * 2 - (if (switchButton) SWITCH_BUTTON else 0.dp),
+            height = size.height - VERTICAL_PADDING * 2 -
+                (if (title != null) lineHeight(TITLE_SIZE, fontScale) else 0.dp) -
+                (if (since != null) lineHeight(SINCE_SIZE, fontScale) else 0.dp),
+            fontScale = fontScale,
+        ),
+    )
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(GlanceTheme.colors.widgetBackground)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = HORIZONTAL_PADDING, vertical = VERTICAL_PADDING)
             .clickable(actionStartActivity(openApp(context)))
             .semantics { contentDescription = display.description },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = GlanceModifier.defaultWeight()) {
-            if (display.title != FronterFormatter.TITLE) {
-                Text(display.title, style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp), maxLines = 1)
+            title?.let {
+                Text(it, style = TextStyle(color = GlanceTheme.colors.primary, fontSize = TITLE_SIZE), maxLines = 1)
             }
-            Text(
-                display.text,
-                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium),
-                // One line in the small size, so "since" always fits.
-                maxLines = if (wide) 2 else 1,
-            )
-            display.since?.let {
-                Text(since(it, clock), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 1)
+            val style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = names.fontSize, fontWeight = FontWeight.Medium)
+            if (names.lines.isEmpty()) {
+                // Nobody to name: the line says why (signed out, switched out, …).
+                Text(display.text, style = style, maxLines = names.rows)
+            } else {
+                // A line each, so one wider than estimated is cut at its end rather than pushing the rest out.
+                names.lines.forEach { Text(it, style = style, maxLines = 1) }
+            }
+            since?.let {
+                Text(it, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = SINCE_SIZE), maxLines = 1)
             }
         }
-        // Signed out, the whole widget leads to Connect.
-        if (wide && display != PHONE_WORDING.setup) {
+        if (switchButton) {
             Spacer(GlanceModifier.width(8.dp))
             Button(
                 text = "Switch",
@@ -124,6 +144,43 @@ internal fun FronterWidgetContent(display: FronterDisplay, clock: Clock, wide: B
         }
     }
 }
+
+/** The room the fronters' names have, and the user's font scale. */
+internal data class WidgetRoom(val width: Dp, val height: Dp, val fontScale: Float)
+
+/** The names' lines, the size they're drawn at, and how many lines there's room for. */
+internal data class FittedNames(val lines: List<String>, val fontSize: TextUnit, val rows: Int)
+
+/**
+ * [names] laid out in [room]: at the usual size if every name fits, otherwise
+ * at whichever size shows more of them, the usual one on a tie.
+ */
+internal fun fitNames(names: List<String>, room: WidgetRoom): FittedNames {
+    val fits = NAME_SIZES.map { fontSize ->
+        val columns = (room.width.value / (fontSize.value * room.fontScale * GLYPH_WIDTH)).toInt()
+        val rows = (room.height / lineHeight(fontSize, room.fontScale)).toInt().coerceIn(1, MAX_ROWS)
+        Triple(fontSize, rows, NameLayout.fit(names, columns, rows))
+    }
+    val (fontSize, rows, fit) = fits.first { it.third.shown == fits.maxOf { f -> f.third.shown } }
+    return FittedNames(fit.lines, fontSize, rows)
+}
+
+private fun lineHeight(fontSize: TextUnit, fontScale: Float): Dp = (fontSize.value * fontScale * LINE_HEIGHT).dp
+
+private val HORIZONTAL_PADDING = 12.dp
+private val VERTICAL_PADDING = 8.dp
+/** The Switch button and the space before it. */
+private val SWITCH_BUTTON = 112.dp
+private val TITLE_SIZE = 12.sp
+private val SINCE_SIZE = 13.sp
+/** The names' sizes: the usual, then a smaller one if that shows more. */
+private val NAME_SIZES = listOf(16.sp, 14.sp)
+/** A glyph's width, in ems: a little over Roboto's average, so a line is seldom cut. */
+private const val GLYPH_WIDTH = 0.6f
+/** A line's height, in ems, with the text's own padding. */
+private const val LINE_HEIGHT = 1.35f
+/** Glance draws at most 10 children in a column: these, the title and since when. */
+private const val MAX_ROWS = 8
 
 /** A time, not a duration: the widget redraws only when updated, and a duration would go stale. */
 internal fun since(at: Instant, clock: Clock): String {

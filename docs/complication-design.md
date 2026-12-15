@@ -250,9 +250,19 @@ complication and tile are.
   your phone yet" is wrong on the phone), and the display gains the switch's start time.
 - **"Since 2:04 PM"**, not "for 2h": a widget redraws only when updated, at worst every 30
   minutes, and a time never goes stale where a duration would.
-- **Sizes.** Small: the fronter line and since when. Wider: the same and a **Switch** button
-  that opens the picker (a route into `pick`; signed out, it opens Connect). Tapping the rest
-  opens the home screen. Member colors aren't in the cache and stay out of v1.
+- **Sizes.** Any: the widget is drawn at its exact size (`SizeMode.Exact`). From 250 dp wide it
+  adds a **Switch** button that opens the picker (a route into `pick`; signed out, it opens
+  Connect). Tapping the rest opens the home screen. Member colors aren't in the cache and stay
+  out of v1.
+- **As many fronters as fit.** The display carries every fronter's name (`names`, cached with
+  the line), and the widget lays them out itself rather than show the watch's "Fronting: A, B +N".
+  Glance can't measure text, so `NameLayout` counts room in columns of an average glyph (CJK and
+  emoji count two) and rows of a line's height, at the user's font scale. Names are packed into
+  every row there's room for, under no label. If they don't all fit, it shortens them with "…"
+  (to 16, 12, 9, then 6 columns) when that shows more, and drops to 14 sp when that does, and
+  counts whoever's left in a closing "+N". Each row is its own one-line text, so a row wider
+  than estimated loses its end, not the rows after it. Nobody fronting (or signed out), it
+  shows the line as it is.
 - **Freshness, pushed.** `PhoneApp`, under the session as the watch's `ConnectedApp` does, hands
   each `loadedFronters` change to the widget's cache with its token; `memberEdits` expires it, so
   a rename shows. A switch the watch reports (`SwitchSync` notices, which the phone's listener
