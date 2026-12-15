@@ -6,6 +6,8 @@ import androidx.glance.action.actionParametersOf
 import androidx.test.core.app.ApplicationProvider
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.appwidget.testing.unit.assertHasStartActivityClickAction
+import androidx.glance.appwidget.testing.unit.hasStartActivityClickAction
+import androidx.glance.testing.unit.hasAnyDescendant
 import androidx.glance.testing.unit.hasContentDescriptionEqualTo
 import androidx.glance.testing.unit.hasText
 import androidx.glance.testing.unit.hasTextEqualTo
@@ -58,7 +60,6 @@ class FronterWidgetContentTest {
         onNode(hasText("Fronting")).assertDoesNotExist()
         onNode(hasText("since 2:04")).assertExists()
         onNode(hasTextEqualTo("Fronter")).assertDoesNotExist()
-        onNode(hasTextEqualTo("Switch")).assertDoesNotExist()
         onNode(hasContentDescriptionEqualTo("Current fronter: Alex")).assertHasStartActivityClickAction(openApp(context))
     }
 
@@ -92,21 +93,33 @@ class FronterWidgetContentTest {
         onNode(hasTextEqualTo("since Nov 14, 2026")).assertExists()
     }
 
-    @Test
-    fun `the wide size's Switch button opens the picker`() = runGlanceAppWidgetUnitTest {
-        setContext(context)
-        provideComposable { FronterWidgetContent(alex, clock, wide) }
+    private val switchButton = hasAnyDescendant(hasContentDescriptionEqualTo("Switch fronters"))
 
-        onNode(hasTextEqualTo("Switch"))
-            .assertHasStartActivityClickAction(openApp(context), actionParametersOf(SCREEN to MainActivity.SCREEN_PICK))
+    @Test
+    fun `the Switch button opens the picker`() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        provideComposable { FronterWidgetContent(alex, clock, small) }
+
+        // The whole widget opens the app too; this is the node that also holds the icon.
+        onNode(switchButton and hasStartActivityClickAction(openApp(context), actionParametersOf(SCREEN to MainActivity.SCREEN_PICK)))
+            .assertExists()
     }
 
     @Test
-    fun `signed out, the wide size has no Switch button`() = runGlanceAppWidgetUnitTest {
+    fun `signed out, there's no Switch button`() = runGlanceAppWidgetUnitTest {
         setContext(context)
         provideComposable { FronterWidgetContent(PHONE_WORDING.setup, clock, wide) }
 
-        onNode(hasTextEqualTo("Switch")).assertDoesNotExist()
+        onNode(hasContentDescriptionEqualTo("Switch fronters")).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the Switch button leaves the names the widget's whole width`() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        val crew = listOf("Alex", "Bea", "Cam", "Dani", "Eli", "Fen", "Gus", "Hal", "Ivy", "Jo", "Kai", "Lu")
+        provideComposable { FronterWidgetContent(alex.copy(text = "Fronting: Alex, Bea +10", names = crew), clock, wide) }
+
+        onNode(hasText("Fen")).assertExists()
     }
 
     @Test
