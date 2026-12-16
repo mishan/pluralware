@@ -250,15 +250,21 @@ complication and tile are.
   your phone yet" is wrong on the phone), and the display gains the switch's start time.
 - **"Since 2:04 PM"**, not "for 2h": a widget redraws only when updated, at worst every 30
   minutes, and a time never goes stale where a duration would.
-- **Sizes.** Any: the widget is drawn at its exact size (`SizeMode.Exact`). From 250 dp wide it
-  adds a **Switch** button that opens the picker (a route into `pick`; signed out, it opens
-  Connect). Tapping the rest opens the home screen. Member colors aren't in the cache and stay
-  out of v1.
+- **Sizes.** Any: the widget is drawn at its exact size (`SizeMode.Exact`). A top line holds the
+  small text (the title when it's not the usual one, such as `Last known`, and "since 2:04 PM")
+  and, from 170 dp wide, a **Switch** icon button (Material Symbols `swap_horiz`, "Switch
+  fronters") in the top-right corner that opens the picker (a route into `pick`). 170 dp is the
+  padding, "since 12:59 PM" at the estimated glyph width, and the button's 48 dp touch target.
+  The button's circle is 32 dp, drawn inside that target with the same 8 dp inset as the
+  widget's padding, so the top line is only as tall as the circle; the rest of the target reaches
+  into the padding and a little over the first row of names. Signed out there's no button, and
+  the whole widget leads to Connect. Tapping the rest opens the home screen. Member colors
+  aren't in the cache and stay out of v1.
 - **As many fronters as fit.** The display carries every fronter's name (`names`, cached with
   the line), and the widget lays them out itself rather than show the watch's "Fronting: A, B +N".
   Glance can't measure text, so `NameLayout` counts room in columns of an average glyph (CJK and
   emoji count two) and rows of a line's height, at the user's font scale. Names are packed into
-  every row there's room for, under no label. If they don't all fit, it shortens them with "…"
+  every row below the top line there's room for, across the widget's full width, under no label. If they don't all fit, it shortens them with "…"
   (to 16, 12, 9, then 6 columns) when that shows more, and drops to 14 sp when that does, and
   counts whoever's left in a closing "+N". Each row is its own one-line text, so a row wider
   than estimated loses its end, not the rows after it. Nobody fronting (or signed out), it
