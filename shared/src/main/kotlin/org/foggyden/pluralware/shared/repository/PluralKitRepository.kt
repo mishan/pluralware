@@ -178,6 +178,12 @@ class PluralKitRepository(
     suspend fun registerSwitch(memberUuids: List<String>): PkResult<Switch> =
         detached { registering.withLock { register(memberUuids) } }
 
+    /** Waits for a switch still being sent, by a screen since left, to be answered. */
+    suspend fun awaitSwitch() = registering.withLock {}
+
+    /** Whether a switch to [memberUuids] was sent and lost its answer, so friends may not have been told. */
+    fun isUnsettled(memberUuids: List<String>): Boolean = unsettledSwitch == memberUuids
+
     private suspend fun register(memberUuids: List<String>): PkResult<Switch> {
         val retrying = unsettledSwitch == memberUuids
         unsettledSwitch = memberUuids

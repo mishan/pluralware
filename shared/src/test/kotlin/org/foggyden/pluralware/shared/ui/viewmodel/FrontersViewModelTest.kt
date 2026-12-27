@@ -242,10 +242,10 @@ class FrontersViewModelTest {
     }
 
     @Test
-    fun `a switch made just before the network goes is asked about once, not over and over`() = runTest {
+    fun `a switch made just before the network goes is shown, and asked about once`() = runTest {
         coEvery { client.getCurrentFronters() } returns PreviewData.currentSwitch
         val repository = PluralKitRepository(client)
-        FrontersViewModel(repository, InMemorySettingsStore(), clock = { now })
+        val vm = FrontersViewModel(repository, InMemorySettingsStore(), clock = { now })
         coEvery { client.registerSwitch(any()) } returns PreviewData.switchOut
         var asked = 0
         coEvery { client.getCurrentFronters() } coAnswers {
@@ -256,6 +256,7 @@ class FrontersViewModelTest {
         repository.registerSwitch(emptyList())
 
         assertEquals(1, asked)
+        assertEquals(PreviewData.switchOut, (vm.state.value as UiState.Content).value.switch)
     }
 
     @Test

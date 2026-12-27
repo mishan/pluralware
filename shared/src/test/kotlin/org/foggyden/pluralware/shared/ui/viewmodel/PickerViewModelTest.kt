@@ -7,9 +7,12 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.foggyden.pluralware.shared.FlakyClient
 import org.foggyden.pluralware.shared.api.PluralKitClient
 import org.foggyden.pluralware.shared.api.PluralKitHttpException
 import org.foggyden.pluralware.shared.model.Switch
@@ -23,8 +26,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PickerViewModelTest {
@@ -338,5 +339,46 @@ class PickerViewModelTest {
         coVerify(exactly = 1) { client.registerSwitch(any()) }
         assertEquals(UiState.Content(m), vm.state.value.members)
         assertEquals(listOf(other), vm.state.value.selectedUuids)
+    }
+
+    @Test
+    fun `reopened while a switch is still being saved, it waits and starts from that switch`() = runTest {
+        val flaky = FlakyClient()
+        val told = mutableListOf<Switch>()
+        val repository = PluralKitRepository(flaky) { told += it }
+        repository.refreshFronters()
+        val who = listOf(flaky.pk.getOwnMembers().last().uuid)
+        val hold = CompletableDeferred<Unit>()
+        flaky.holdNextWrite = hold
+        val left = launch(UnconfinedTestDispatcher(testScheduler)) { repository.registerSwitch(who) }
+        left.cancel()
+
+        val vm = PickerViewModel(repository, confirmationLingerMillis = 0)
+        advanceUntilIdle()
+        assertFalse("nothing to tap yet", vm.state.value.members is UiState.Content)
+        hold.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(who, vm.state.value.selectedUuids)
+        assertEquals(who, told.single().members.map { it.uuid })
+    }
+
+    @Test
+    fun `confirming a switch whose answer was lost tells friends, though it's already the front`() = runTest {
+        val flaky = FlakyClient()
+        val told = mutableListOf<Switch>()
+        val repository = PluralKitRepository(flaky) { told += it }
+        val who = listOf(flaky.pk.getOwnMembers().last().uuid)
+        flaky.loseNextResponse = true
+        repository.registerSwitch(who)
+        assertEquals(emptyList<Switch>(), told)
+
+        val vm = PickerViewModel(repository, confirmationLingerMillis = 0)
+        advanceUntilIdle()
+        assertEquals(who, vm.state.value.selectedUuids)
+        vm.submitSelection()
+        advanceUntilIdle()
+
+        assertEquals(who, told.single().members.map { it.uuid })
     }
 }

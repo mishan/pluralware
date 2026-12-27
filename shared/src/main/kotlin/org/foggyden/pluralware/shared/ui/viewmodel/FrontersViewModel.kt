@@ -108,7 +108,6 @@ class FrontersViewModel(
             // soft && not content: leave Loading/Error as-is; we replace on success.
         }
         fetching = true
-        val before = repository.currentFronters.value
         viewModelScope.launch {
             try {
                 val frontersResult = repository.refreshFronters()
@@ -122,7 +121,15 @@ class FrontersViewModel(
                     // Keep stale content visible and just stop the spinner — unless
                     // the token was rejected, which no amount of waiting fixes.
                     _state.value = if (cur is UiState.Content && !frontersResult.isUnauthorized) {
-                        UiState.Content(cur.value.copy(refreshing = false))
+                        // A switch just made here is known even so. Left out, it would be missed, or
+                        // fetched again without pause below.
+                        val known = repository.currentFronters.value
+                        val front = if (known == cur.value.switch) {
+                            cur.value
+                        } else {
+                            FrontersState(known, computeStreaks(known, emptyList(), historyCapped = false))
+                        }
+                        UiState.Content(front.copy(refreshing = false))
                     } else {
                         frontersResult.toUiError("Couldn't load fronters")
                     }
@@ -151,11 +158,8 @@ class FrontersViewModel(
                 // The front may have changed while this fetched (an edit, say),
                 // whether or not this fetch worked, and the watcher above skipped
                 // it then. poll() still stands down for a 429 or a rejected token.
-                // Only for a change since it began: offline, one from before would
-                // have it fetch and fail without pause.
                 val shown = (_state.value as? UiState.Content)?.value?.switch
-                val latest = repository.currentFronters.value
-                if (_state.value is UiState.Content && latest != shown && latest != before) poll()
+                if (_state.value is UiState.Content && repository.currentFronters.value != shown) poll()
             }
         }
     }
