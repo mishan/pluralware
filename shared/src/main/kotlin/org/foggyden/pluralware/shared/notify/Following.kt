@@ -47,6 +47,8 @@ data class Follow(
     /** The distributor dropped the registration: nothing arrives until it's followed again. */
     val stopped: Boolean = false,
     val lastText: String? = null,
+    /** A test from the system arrived, so it has the follow code though no switch has come. */
+    val reached: Boolean = false,
     /** ISO-8601; when the system's latest switch happened. */
     val lastSwitchedAt: String? = null,
 ) {
@@ -62,7 +64,7 @@ data class Follow(
     )
 
     /** With its registration dropped. The next one needs a new code sent, whatever it is. */
-    fun unregistered(): Follow = copy(stopped = true, followCode = null, codeChanged = lastText != null)
+    fun unregistered(): Follow = copy(stopped = true, followCode = null, codeChanged = lastText != null || reached)
 
     /**
      * Whether [event] is a late delivery of a switch older than the one shown.

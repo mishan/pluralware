@@ -192,9 +192,11 @@ On a phone without Wear OS, `WatchLink.shareSwitch` tries once and then stays qu
 
 `PhoneApp` has one `NavHost`, keyed on the token, that starts at `home` for everyone: **Your
 system** (who's fronting, or an offer to connect), then **Systems you follow**
-(`docs/phone-ui-design.md`). `connect`, `follow` and `followed/{instance}` need no token; `pick`,
-`history`, `members`, `settings` and `sharing` are added with a token's `Session`, from the same
-`SessionHolder` as the watch's. The signed-out screens' ViewModels live in
+(`docs/phone-ui-design.md`). `connect`, `follow`, `followed/{instance}`,
+`settings`, `settings/friends` (read-only) and `settings/relay` (old relays only) need no token;
+`pick`, `history`, `members` and the other `settings/...` screens are added with a token's
+`Session`, from the same `SessionHolder` as the watch's. The settings screens share one
+`SharingViewModel`, kept outside their nav entries so that leaving one can't cut a save short. The signed-out screens' ViewModels live in
 `SignedOutStore`, emptied on sign-in. `AppGraph` holds the process-wide pieces (stores, `WatchLink`,
 sign-out, the phone's `SwitchAnnouncer`). Each screen has a stateless `…Content` composable taking
 UI state, which is what previews and the UI tests render. The theme is PluralKit amber in

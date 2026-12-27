@@ -223,27 +223,27 @@ fun NavGraphBuilder.settingsRoutes(
         val gone by vm.gone.collectAsState()
         val failures by vm.failures.collectAsState()
         val lastSent by vm.lastSent.collectAsState()
-        val friend = config.friends.firstOrNull { it.id == id }
+        val friend = config.friends.firstOrNull { it.id == id } ?: config.friends.firstOrNull { it.id == state.newIds[id] }
         if (friend == null) {
-            // Removed, or given a new id along with a new follow code.
-            LaunchedEffect(Unit) { nav.leave(entry) }
+            // Removed, or given a new id along with a new follow code. A test's new id may only be on its way.
+            LaunchedEffect(state.newIds) { if (id !in vm.state.value.newIds) nav.leave(entry) }
             return@composable
         }
         FriendContent(
             friend = friend,
-            gone = id in gone,
-            failure = failures[id],
-            lastSent = lastSent[id],
+            gone = friend.id in gone,
+            failure = failures[friend.id],
+            lastSent = lastSent[friend.id],
             relaySends = config.relaySends,
-            testing = id in state.testing,
-            testResult = state.testResults[id],
+            testing = friend.id in state.testing,
+            testResult = state.testResults[friend.id],
             codeError = state.followCodeError,
             actions = FriendActions(
                 back = { nav.leave(entry) },
-                test = { vm.sendTest(id) },
-                newCode = { vm.replaceFollowCode(id, it) },
-                rename = { vm.rename(id, it) },
-                remove = { vm.removeFriend(id) },
+                test = { vm.sendTest(friend.id) },
+                newCode = { vm.replaceFollowCode(friend.id, it) },
+                rename = { vm.rename(friend.id, it) },
+                remove = { vm.removeFriend(friend.id) },
             ),
         )
     }

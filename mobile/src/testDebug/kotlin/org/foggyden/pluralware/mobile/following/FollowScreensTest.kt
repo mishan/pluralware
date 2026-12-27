@@ -19,6 +19,7 @@ import org.foggyden.pluralware.mobile.ui.theme.PluralWareTheme
 import org.foggyden.pluralware.shared.notify.Follow
 import org.foggyden.pluralware.shared.notify.FollowEvent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,6 +81,12 @@ class FollowScreensTest {
         compose.onNodeWithText("Resend follow code").performClick()
 
         assertEquals(listOf("send"), events)
+    }
+
+    @Test
+    fun `a follow code says where to put it, and a new one doesn't add me twice`() {
+        assertTrue(followCodeMessage("code", changed = false).contains("tap Enter a follow code."))
+        assertTrue(followCodeMessage("code", changed = true).contains("tap my name, and paste it under Enter a new follow code."))
     }
 
     @Test

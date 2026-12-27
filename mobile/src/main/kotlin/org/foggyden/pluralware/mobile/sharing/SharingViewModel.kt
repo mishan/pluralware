@@ -79,6 +79,8 @@ class SharingViewModel(
         val testing: Set<String> = emptySet(),
         /** How each friend's last test from this screen went. */
         val testResults: Map<String, SendOutcome> = emptyMap(),
+        /** Friends' new ids by the ones a test found them under, for a screen opened on the old one. */
+        val newIds: Map<String, String> = emptyMap(),
         val followCodeError: String? = null,
         /** Set after adding a Simple-mode friend, so the screen can show what to send them. */
         val newTopicUrl: String? = null,
@@ -113,8 +115,6 @@ class SharingViewModel(
             state.reportedGone + own.keys + peer.keys
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-    private var relayGone = emptySet<String>()
-
     /** Relays let go of while unreachable; see [SharingStore.orphanedRelays]. */
     val orphanedRelays: StateFlow<List<RelaySettings>> = sharingStore.orphanedRelays
 
@@ -127,6 +127,8 @@ class SharingViewModel(
     init {
         load()
         retryOrphans()
+        // Whether the watch got the last change isn't kept, so make sure. Signed out, it's to have no copy.
+        viewModelScope.launch { if (tokenStore.getToken() != null) retryWatch() }
     }
 
     fun load() {
@@ -148,9 +150,8 @@ class SharingViewModel(
             val relayStatus = config.value.relay?.let { relay ->
                 runCatching { relayClient.status(relay) }.getOrNull()
             }
-            relayGone = relayStatus?.gone.orEmpty().toSet()
             _state.update {
-                it.copy(reportedGone = watchGone + relayGone, relayConfigured = relayStatus?.configured == true)
+                it.copy(reportedGone = watchGone + relayStatus?.gone.orEmpty(), relayConfigured = relayStatus?.configured == true)
             }
             // Members are loaded now, so the relay's name list can be complete.
             requestRelaySync()
@@ -166,7 +167,10 @@ class SharingViewModel(
 
     /** A form opened afresh shows nothing left over from the last time. */
     fun forgetFormState() = _state.update {
-        it.copy(followCodeError = null, ntfyError = null, discordError = null, newTopicUrl = null, discordAdded = false)
+        it.copy(
+            followCodeError = null, ntfyError = null, discordError = null, newTopicUrl = null, discordAdded = false,
+            relayRemoveFailed = false,
+        )
     }
 
     fun forgetTest(id: String) = _state.update { it.copy(testResults = it.testResults - id) }
@@ -174,6 +178,7 @@ class SharingViewModel(
     fun sendTest(id: String) {
         if (id in _state.value.testing) return
         _state.update { it.copy(testing = it.testing + id, testResults = it.testResults - id) }
+        val reported = id in _state.value.reportedGone || id in sharingStore.peerGoneFlow.value
         viewModelScope.launch {
             val outcome = try {
                 testFriend(id)
@@ -182,17 +187,16 @@ class SharingViewModel(
             } catch (e: Exception) {
                 SendOutcome.Failed(e.message ?: e.javaClass.simpleName)
             }
+            // The watch or the relay would go on skipping them: it's under this id that they're marked gone.
+            val now = if (reported && outcome == SendOutcome.Delivered) Friend.newId() else id
+            if (now != id) {
+                _state.update { it.copy(newIds = it.newIds.mapValues { (_, last) -> if (last == id) now else last } + (id to now)) }
+                editLock.withLock {
+                    save(config.value.run { copy(friends = friends.map { if (it.id == id) it.withId(now) else it }) })
+                }
+            }
             _state.update {
-                it.copy(
-                    testing = it.testing - id,
-                    testResults = if (outcome == null) it.testResults else it.testResults + (id to outcome),
-                    // The relay keeps skipping those it found gone, whatever the phone can reach.
-                    reportedGone = if (outcome == SendOutcome.Delivered && !(config.value.relaySends && id in relayGone)) {
-                        it.reportedGone - id
-                    } else {
-                        it.reportedGone
-                    },
-                )
+                it.copy(testing = it.testing - id, testResults = if (outcome == null) it.testResults else it.testResults + (now to outcome))
             }
         }
     }
@@ -365,6 +369,7 @@ class SharingViewModel(
             old.copy(adminSecret = secret)
         } else {
             old?.let { letGo(it) }
+            _state.update { it.copy(relayError = null, relayConfigured = false, relayRemoveFailed = false) }
             RelaySettings(url = trimmedUrl, adminSecret = secret)
         }
         save(config.value.copy(relay = next))
@@ -440,7 +445,7 @@ class SharingViewModel(
         viewModelScope.launch { sharingStore.removeOrphan(relay) }
     }
 
-    fun retryRelay() = requestRelaySync()
+    fun retryRelay() = if (_state.value.loadError != null) load() else requestRelaySync()
 
     private fun change(transform: (SharingConfig) -> SharingConfig) {
         viewModelScope.launch { editLock.withLock { save(transform(config.value)) } }
@@ -486,7 +491,8 @@ class SharingViewModel(
     private suspend fun uploadNow(config: SharingConfig): Boolean {
         val relay = config.relay ?: return false
         if (relay.signingToken == null) return false
-        if (_state.value.system == null) {
+        // Members from before a reload may have old names, and the relay may have newer ones.
+        if (_state.value.run { system == null || loading || loadError != null }) {
             _state.update {
                 it.copy(relayError = "Your members haven't loaded, so the relay can't be updated yet. Retry once they have.")
             }

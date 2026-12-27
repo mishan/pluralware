@@ -36,7 +36,7 @@ internal fun friendProblem(friend: Friend, gone: Boolean, reason: String?): Stri
     val status = HTTP_STATUS.find(reason)?.groupValues?.get(1)?.toInt()
     return when {
         status != null && (status == 429 || status in 500..599) ->
-            "$server had a problem (HTTP $status). It'll be tried again with your next switch."
+            "$server had a problem (HTTP $status). That's usually brief."
         friend is Friend.Simple && (status == 401 || status == 403) ->
             "The ntfy server refused (HTTP $status). Check its access token."
         else -> "The last send failed: $reason"

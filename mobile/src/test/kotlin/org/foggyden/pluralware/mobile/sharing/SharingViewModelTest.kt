@@ -102,14 +102,23 @@ class SharingViewModelTest {
     private var testAnswer: suspend (String) -> SendOutcome? = { SendOutcome.Delivered }
     private var loads = 0
 
+    private var membersLoad = true
+    private var members = listOf(alex)
+    private var watchGone = emptySet<String>()
+    private var loading: suspend () -> Unit = {}
+
     private fun viewModel(membersLoad: Boolean = true) = SharingViewModel(
         tokenStore = InMemoryTokenStore(PluralKitToken("token")),
         sharingStore = store,
         appContext = mockk<Context>(relaxed = true),
-        loadSystem = { loads++; if (membersLoad) system to listOf(alex) else error("offline") },
+        loadSystem = {
+            loads++
+            loading()
+            if (membersLoad && this.membersLoad) system to members else error("offline")
+        },
         relayClient = RelayClient.create("test"),
         pushToWatch = { if (watchReachable) pushedToWatch += it else error("no watch") },
-        readWatchStatus = { emptySet() },
+        readWatchStatus = { watchGone },
         testFriend = { testAnswer(it) },
         relayWrites = relayWrites,
         testDiscord = { address, title -> discordPosts += address to title; discordAnswer() },
@@ -396,6 +405,56 @@ class SharingViewModelTest {
         assertEquals(1, asked)
         assertEquals(emptySet<String>(), vm.state.value.testing)
         assertEquals(SendOutcome.Delivered, vm.state.value.testResults["s1"])
+    }
+
+    @Test
+    fun `a delivered test to someone the watch or relay gave up on gives them a new id, so they're sent to again`() {
+        for (reportedBy in listOf("the watch's status", "the watch's marks")) {
+            runBlocking { store.set(store.configFlow.value.copy(friends = listOf(Friend.Simple("s1", "Kit", "pw_kit")))) }
+            watchGone = if (reportedBy == "the watch's status") setOf("s1") else emptySet()
+            if (watchGone.isEmpty()) runBlocking { store.setPeerGone(mapOf("s1" to 1L)) }
+            val vm = viewModel()
+            eventually("$reportedBy read") { "s1" in vm.gone.value }
+
+            for (outcome in listOf(SendOutcome.Failed("HTTP 500"), SendOutcome.Delivered)) {
+                testAnswer = { outcome }
+                vm.sendTest("s1")
+                eventually("the test") { vm.state.value.testing.isEmpty() }
+                val friend = store.configFlow.value.friends.single()
+                val back = outcome == SendOutcome.Delivered
+
+                assertEquals("$reportedBy, $outcome", !back, friend.id == "s1")
+                assertEquals("$reportedBy, $outcome", !back, friend.id in vm.gone.value)
+                assertEquals("Kit", friend.label)
+                assertEquals(outcome, vm.state.value.testResults[friend.id])
+                if (back) assertEquals(friend.id, vm.state.value.newIds["s1"])
+            }
+        }
+    }
+
+    @Test
+    fun `members from before a reload never reach the relay, while it runs or once it has failed`() {
+        val vm = viewModel()
+        eventually("initial sync") { puts.size == 1 }
+        members = listOf(alex.copy(name = "Sam"))
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        loading = { hold.await() }
+
+        membersLoad = false
+        vm.opened()
+        vm.setTitle("While loading")
+        eventually("refused") { vm.state.value.relayError != null }
+        hold.complete(Unit)
+        eventually("failed") { vm.state.value.loadError != null }
+        vm.setTitle("After it failed")
+        eventually("saved") { store.configFlow.value.title == "After it failed" }
+        assertEquals("nothing uploaded since", 1, puts.size)
+
+        membersLoad = true
+        vm.retryRelay()
+        eventually("uploaded") { puts.size == 2 }
+        assertTrue(puts.last(), puts.last().contains("Sam") && !puts.last().contains("Alex"))
+        eventually("no complaint left") { vm.state.value.relayError == null }
     }
 
     @Test

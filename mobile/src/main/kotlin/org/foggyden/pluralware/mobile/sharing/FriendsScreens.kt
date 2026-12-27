@@ -2,21 +2,24 @@ package org.foggyden.pluralware.mobile.sharing
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import java.time.Instant
 import org.foggyden.pluralware.mobile.ui.LocalClock
+import org.foggyden.pluralware.mobile.ui.components.ConfirmDialog
 import org.foggyden.pluralware.mobile.ui.components.SettingsGroup
 import org.foggyden.pluralware.mobile.ui.components.SettingsPage
 import org.foggyden.pluralware.mobile.ui.components.SettingsRow
@@ -110,14 +113,18 @@ internal fun FriendContent(
         if (testResult != null) {
             val result = when (testResult) {
                 SendOutcome.Delivered -> "Sent. Ask them if it arrived."
-                SendOutcome.Gone -> friendProblem(friend, true, null)
+                // Why is said above, once it's marked.
+                SendOutcome.Gone -> "It didn't arrive."
                 is SendOutcome.Failed -> friendProblem(friend, false, testResult.reason)
             }
-            Text(result + if (relaySends) " This went from your phone, not your relay." else "")
+            Text(
+                result + if (relaySends) " This went from your phone, not your relay." else "",
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
 
         if (friend is Friend.Private) {
-            var code by rememberSaveable { mutableStateOf("") }
+            var code by remember { mutableStateOf("") }
             FollowCodeField(code, { code = it }, "Enter a new follow code", codeError)
             OutlinedButton(onClick = { if (actions.newCode(code)) code = "" }, enabled = code.isNotBlank()) { Text("Save") }
         }
@@ -139,24 +146,17 @@ internal fun FriendContent(
         )
     }
     if (removing) {
-        AlertDialog(
-            onDismissRequest = { removing = false },
-            title = { Text("Remove ${friend.label}?") },
-            text = {
-                val back = when (friend) {
-                    is Friend.Private -> "a new follow code."
-                    is Friend.Simple -> "to send them a new topic."
-                    is Friend.Discord -> "the webhook link. To stop the link working, delete the webhook in Discord."
-                }
-                Text("They'll stop hearing about your switches. To add them back you'll need $back")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    removing = false
-                    actions.remove()
-                }) { Text("Remove") }
-            },
-            dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
+        val back = when (friend) {
+            is Friend.Private -> "a new follow code."
+            is Friend.Simple -> "to send them a new topic."
+            is Friend.Discord -> "the webhook link. To stop the link working, delete the webhook in Discord."
+        }
+        ConfirmDialog(
+            title = "Remove ${friend.label}?",
+            text = "They'll stop hearing about your switches. To add them back you'll need $back",
+            confirm = "Remove",
+            onConfirm = actions.remove,
+            onDismiss = { removing = false },
         )
     }
 }
@@ -164,7 +164,7 @@ internal fun FriendContent(
 /** A follow code a friend sent back. */
 @Composable
 internal fun FollowCodeContent(error: String?, onBack: () -> Unit, onAdd: (String, String) -> Unit) {
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
     var label by rememberSaveable { mutableStateOf("") }
     SettingsPage("Enter a follow code", onBack = onBack) {
         FollowCodeField(code, { code = it }, "Their follow code", error)

@@ -24,7 +24,7 @@ internal val Follow.step: FollowStep
         problem != null -> FollowStep.Failed
         followCode == null -> FollowStep.Registering
         codeChanged -> FollowStep.CodeChanged
-        lastText == null -> FollowStep.SendCode
+        lastText == null && !reached -> FollowStep.SendCode
         else -> FollowStep.Live
     }
 
@@ -38,7 +38,7 @@ internal fun FollowStatus(follow: Follow, onSendCode: () -> Unit, onRetry: () ->
         FollowStep.Registering -> "Setting up"
         FollowStep.CodeChanged -> "Your follow code changed"
         FollowStep.SendCode -> "One step left: send your follow code"
-        FollowStep.Live -> follow.lastText.orEmpty()
+        FollowStep.Live -> follow.lastText ?: "Connected. Waiting for their first switch."
     }
     val detail = when (step) {
         FollowStep.Stopped -> "Your push app dropped this system, so their switches don't reach you. Follow again, then send them the new code."

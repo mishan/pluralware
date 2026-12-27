@@ -13,7 +13,8 @@ sends nothing to its developer.
   list, and the current fronters for the widget, complication and tile.
 - **Friend notifications**, if you share switches, name only the members you choose; anyone else
   in front shows as "someone". Sharing tells friends who's fronting even if your front is private
-  in PluralKit. Only the friends you add hear anything.
+  in PluralKit. Only the friends you add hear anything. The phone and the watch each keep, encrypted,
+  the last message they sent each friend, until you remove them or disconnect.
   - Private notifications are end-to-end encrypted. The push service that delivers them can't
     read them.
   - Simple (ntfy) notifications can be read by whoever runs the ntfy server.

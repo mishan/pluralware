@@ -14,24 +14,27 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.foggyden.pluralware.mobile.ui.components.ConfirmDialog
 import org.foggyden.pluralware.mobile.ui.components.SettingsPage
 import org.foggyden.pluralware.shared.notify.NtfyServer
 import org.foggyden.pluralware.shared.notify.RelaySettings
 
 @Composable
 internal fun NtfyContent(server: NtfyServer?, error: String?, onBack: () -> Unit, onSave: (String, String) -> Unit) {
-    var url by rememberSaveable(server) { mutableStateOf(server?.baseUrl.orEmpty()) }
-    var token by rememberSaveable(server) { mutableStateOf(server?.accessToken.orEmpty()) }
+    var url by remember(server) { mutableStateOf(server?.baseUrl.orEmpty()) }
+    var token by remember(server) { mutableStateOf(server?.accessToken.orEmpty()) }
     SettingsPage("ntfy server", onBack = onBack) {
         Hint(
             "For friends who only have the ntfy app. Messages are readable by whoever runs the ntfy server, " +
@@ -77,6 +80,16 @@ internal fun RelayContent(
     orphans: List<RelaySettings>,
     actions: RelayActions,
 ) {
+    var forgetting by remember { mutableStateOf<RelaySettings?>(null) }
+    forgetting?.let { orphan ->
+        ConfirmDialog(
+            title = "Forget this relay?",
+            text = "${orphan.url} may still have your settings and keep sending. PluralWare will stop trying to delete them.",
+            confirm = "Forget",
+            onConfirm = { actions.forget(orphan) },
+            onDismiss = { forgetting = null },
+        )
+    }
     SettingsPage("Relay", onBack = actions.back) {
         if (connected) RelayForm(relay, configured, error, removeFailed, actions)
         if (orphans.isNotEmpty()) {
@@ -92,8 +105,14 @@ internal fun RelayContent(
             orphans.forEach { orphan ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(orphan.url, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = actions.retryOrphans) { Text("Retry") }
-                    TextButton(onClick = { actions.forget(orphan) }) { Text("Forget") }
+                    TextButton(
+                        onClick = actions.retryOrphans,
+                        modifier = Modifier.semantics { contentDescription = "Retry ${orphan.url}" },
+                    ) { Text("Retry") }
+                    TextButton(
+                        onClick = { forgetting = orphan },
+                        modifier = Modifier.semantics { contentDescription = "Forget ${orphan.url}" },
+                    ) { Text("Forget") }
                 }
             }
         }
@@ -108,9 +127,9 @@ private fun RelayForm(
     removeFailed: Boolean,
     actions: RelayActions,
 ) {
-    var url by rememberSaveable(relay?.url) { mutableStateOf(relay?.url.orEmpty()) }
-    var secret by rememberSaveable(relay?.adminSecret) { mutableStateOf(relay?.adminSecret.orEmpty()) }
-    var token by rememberSaveable(relay?.signingToken) { mutableStateOf(relay?.signingToken.orEmpty()) }
+    var url by remember(relay?.url) { mutableStateOf(relay?.url.orEmpty()) }
+    var secret by remember(relay?.adminSecret) { mutableStateOf(relay?.adminSecret.orEmpty()) }
+    var token by remember(relay?.signingToken) { mutableStateOf(relay?.signingToken.orEmpty()) }
     Hint(
         "Without one, friends hear about switches you make in PluralWare. A relay you host also " +
             "catches switches made in Discord or anywhere else. Setup is in the relay's README.",
@@ -171,6 +190,17 @@ private fun RelayForm(
         TextButton(onClick = actions.remove) { Text("Try removing again") }
         TextButton(onClick = actions.removeAnyway) { Text("Remove anyway (keep trying to delete from it)") }
     } else {
-        TextButton(onClick = actions.remove) { Text("Remove relay") }
+        var removing by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = { removing = true }) { Text("Remove relay") }
+        if (removing) {
+            ConfirmDialog(
+                title = "Remove this relay?",
+                text = "It's told to delete your settings and stops sending. To use it again you'll need to set up " +
+                    "PluralKit's webhook again.",
+                confirm = "Remove",
+                onConfirm = actions.remove,
+                onDismiss = { removing = false },
+            )
+        }
     }
 }

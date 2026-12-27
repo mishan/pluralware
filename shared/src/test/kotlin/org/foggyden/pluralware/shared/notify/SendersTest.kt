@@ -65,6 +65,7 @@ class SendersTest {
             "https://notapple.example/push.apple.com/abc" to "front",
         )) {
             assertEquals(endpoint, topic, WebPushSender.topicFor(endpoint))
+            assertEquals("a test at $endpoint", topic?.let { "test" }, WebPushSender.topicFor(endpoint, test = true))
         }
     }
 

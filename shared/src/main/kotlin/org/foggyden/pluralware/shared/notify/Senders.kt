@@ -39,7 +39,7 @@ class WebPushSender(
                 .header("Content-Encoding", "aes128gcm")
                 .header("TTL", TTL_SECONDS.toString())
                 .header("Urgency", "normal")
-                .apply { topicFor(code.endpoint)?.let { header("Topic", it) } }
+                .apply { topicFor(code.endpoint, payload.test)?.let { header("Topic", it) } }
                 .header("Authorization", Vapid.authorization(code.endpoint, vapid, clock()))
                 .post(WebPushCrypto.encrypt(code, payload.toBytes()).toRequestBody(OCTET_STREAM))
                 .build()
@@ -62,10 +62,11 @@ class WebPushSender(
          * holding an undelivered switch replaces it with the next, so a correction overtakes
          * its mistake. None for Apple's push service, which refuses requests that carry one
          * (BadWebPushTopic); an iPhone that was offline gets each switch in turn instead.
+         * A [test] has its own, or it would replace a switch that's still waiting.
          */
-        fun topicFor(endpoint: String): String? {
+        fun topicFor(endpoint: String, test: Boolean = false): String? {
             val host = runCatching { java.net.URI(endpoint).host?.lowercase() }.getOrNull().orEmpty()
-            return if (host == "push.apple.com" || host.endsWith(".push.apple.com")) null else TOPIC
+            return if (host == "push.apple.com" || host.endsWith(".push.apple.com")) null else if (test) "test" else TOPIC
         }
 
         // Apple's push service answers a refusal with {"reason":"<rule broken>"}; nothing else is kept.

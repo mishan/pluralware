@@ -78,11 +78,7 @@ class FollowingViewModel(
     /** Offers the follow code to whichever app they'll send it with. A changed code then stops nagging. */
     fun sendCode(context: Context, follow: Follow) {
         val code = follow.followCode ?: return
-        shareText(
-            context,
-            "Here's my PluralWare follow code. In PluralWare, open Settings, then Friends, " +
-                "and tap Enter a follow code.\n\n$code",
-        )
+        shareText(context, followCodeMessage(code, follow.codeChanged))
         if (!follow.codeChanged) return
         viewModelScope.launch { store.update(follow.instance) { it.copy(codeChanged = false) } }
     }
@@ -117,4 +113,15 @@ class FollowingViewModel(
         const val NO_DISTRIBUTOR =
             "No push distributor found. Install one, such as the ntfy app, then tap Try again."
     }
+}
+
+/** What goes with a follow code. For a [changed] one, a second entry would leave the old one failing. */
+internal fun followCodeMessage(code: String, changed: Boolean): String {
+    val where = if (changed) {
+        "Here's my new PluralWare follow code. In PluralWare, open Settings, then Friends, tap my name, " +
+            "and paste it under Enter a new follow code."
+    } else {
+        "Here's my PluralWare follow code. In PluralWare, open Settings, then Friends, and tap Enter a follow code."
+    }
+    return "$where\n\n$code"
 }

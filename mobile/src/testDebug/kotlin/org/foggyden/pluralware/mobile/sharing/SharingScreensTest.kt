@@ -1,14 +1,19 @@
 package org.foggyden.pluralware.mobile.sharing
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -16,6 +21,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -170,7 +176,7 @@ class SharingScreensTest {
             Detail(kit, testResult = SendOutcome.Delivered, relaySends = true) to
                 listOf("Sent. Ask them if it arrived.$fromPhone"),
             Detail(alex, testResult = SendOutcome.Failed("HTTP 500")) to listOf("Their push service had a problem (HTTP 500)."),
-            Detail(server, testResult = SendOutcome.Gone) to listOf("Discord deleted or reset this webhook."),
+            Detail(server, testResult = SendOutcome.Gone) to listOf("It didn't arrive."),
         )
         for ((state, says) in cases) {
             detail = state
@@ -342,8 +348,10 @@ class SharingScreensTest {
 
         absent("Its admin secret")
         absent("Remove relay")
-        tap("Retry")
-        tap("Forget")
+        compose.onNodeWithContentDescription("Retry https://old.example").performClick()
+        compose.onNodeWithContentDescription("Forget https://old.example").performClick()
+        assertEquals("asked first", listOf("retry"), events)
+        compose.onNode(hasText("Forget") and hasAnyAncestor(isDialog())).performClick()
 
         assertEquals(listOf("retry", "forget:https://old.example"), events)
     }
@@ -366,11 +374,67 @@ class SharingScreensTest {
         assertEquals(listOf("enable:true"), events)
     }
 
+    @Test
+    fun `removing the relay asks first`() {
+        compose.setContent {
+            PluralWareTheme {
+                RelayContent(
+                    connected = true, relay = RelaySettings("https://relay.example", "b"), configured = true,
+                    error = null, removeFailed = false, orphans = emptyList(), actions = RelayActions(remove = { events += "remove" }),
+                )
+            }
+        }
+
+        tap("Remove relay")
+        assertEquals(emptyList<String>(), events)
+        compose.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
+
+        assertEquals(listOf("remove"), events)
+    }
+
+    // Secrets
+
+    @Test
+    fun `no secret typed into a form is handed to the system with the screen's saved state`() {
+        val forms = listOf<Pair<String, @Composable () -> Unit>>(
+            "Access token" to { NtfyContent(null, null, onBack = {}, onSave = { _, _ -> }) },
+            "Its admin secret" to { Relay(null) },
+            "Token from PluralKit" to { Relay(RelaySettings("https://relay.example", "b")) },
+            "Their follow code" to { FollowCodeContent(null, onBack = {}, onAdd = { _, _ -> }) },
+            "Enter a new follow code" to {
+                FriendContent(alex, false, null, null, false, false, null, null, FriendActions())
+            },
+            "Webhook link" to { AddFriendContent(false, null, null, null, false, AddFriendActions()) },
+        )
+        var form by mutableStateOf(0)
+        val saved = SaveableStateRegistry(null) { true }
+        compose.setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides saved) {
+                PluralWareTheme { key(form) { forms[form].second() } }
+            }
+        }
+        for ((i, case) in forms.withIndex()) {
+            form = i
+            compose.waitForIdle()
+            if (case.first == "Webhook link") tap("A Discord channel")
+            type(case.first, "s3cret")
+            if (case.first == "Their follow code") type("Name (optional)", "Kit")
+            val state = saved.performSave().values.flatten().joinToString { (it as? State<*>)?.value.toString() }
+
+            assertEquals(case.first, false, "s3cret" in state)
+            if (case.first == "Their follow code") assertEquals("the rest is kept", true, "Kit" in state)
+        }
+    }
+
+    @Composable
+    private fun Relay(relay: RelaySettings?) =
+        RelayContent(true, relay, configured = false, error = null, removeFailed = false, orphans = emptyList(), actions = RelayActions())
+
     // Plain words
 
     @Test
     fun `each reason a send fails reads plainly`() {
-        val later = "It'll be tried again with your next switch."
+        val later = "That's usually brief."
         val cases = listOf(
             Triple(alex, true, null) to "Stopped receiving. Ask them for a new follow code.",
             Triple(server, true, "HTTP 500") to

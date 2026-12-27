@@ -16,6 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -144,7 +145,7 @@ private fun NtfyForm(ntfy: NtfyServer?, newTopicUrl: String?, actions: AddFriend
 
 @Composable
 private fun DiscordForm(error: String?, testing: Boolean, onAdd: (String, String) -> Unit) {
-    var url by rememberSaveable { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
     var label by rememberSaveable { mutableStateOf("") }
     Hint(
         "Posts each switch to a channel, through a webhook its server made (channel settings, Integrations, " +

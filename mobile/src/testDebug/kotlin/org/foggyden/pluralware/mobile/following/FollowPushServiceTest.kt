@@ -60,16 +60,27 @@ class FollowPushServiceTest {
     }
 
     @Test
-    fun `a test is notified and leaves what they've told as it was`() {
+    fun `a test is notified beside the last switch, and leaves what they've told as it was`() {
         push("Alex is fronting", 10)
         val told = service.store.follows.value.single()
 
         val test = SwitchPayload.testMessage("The Orchard", Instant.parse("2026-01-15T11:00:00Z"))
         service.onMessage(PushMessage(test.toBytes(), true), "a")
 
-        assertEquals(listOf(SwitchPayload.TEST_TEXT), shown())
-        assertEquals(told, service.store.follows.value.single())
+        assertEquals(setOf("Alex is fronting", SwitchPayload.TEST_TEXT), shown().toSet())
+        assertEquals(told.copy(reached = true), service.store.follows.value.single())
         assertEquals(listOf("Alex is fronting"), history())
+    }
+
+    @Test
+    fun `a test before any switch shows they have the code, until the push app drops it`() {
+        assertEquals(FollowStep.SendCode, service.store.follows.value.single().step)
+
+        service.onMessage(PushMessage(SwitchPayload.testMessage("The Orchard", Instant.EPOCH).toBytes(), true), "a")
+        assertEquals(FollowStep.Live, service.store.follows.value.single().step)
+
+        service.onUnregistered("a")
+        assertEquals("the next code must be sent", true, service.store.follows.value.single().codeChanged)
     }
 
     @Test

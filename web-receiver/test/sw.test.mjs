@@ -21,21 +21,21 @@ async function push(payload) {
       addEventListener: (type, handler) => { handlers[type] = handler; },
       registration: {
         scope: 'https://example.org/follow/abc/',
-        showNotification: async (title, options) => { shown.push(options.body); },
+        showNotification: async (title, options) => { shown.push([options.body, options.tag]); },
       },
     },
   });
   handlers.push({ data: { json: () => payload }, waitUntil: (work) => { done = work; } });
   await done;
-  return { shown, last: kept.lastText };
+  return { shown, last: kept.lastText, reached: kept.reached };
 }
 
-test('a switch is shown and kept; a test is only shown', async () => {
+test('a switch is shown and kept; a test is shown beside it, and only shows the code got there', async () => {
   const cases = [
-    [{ text: 'Alex is fronting' }, 'Alex is fronting'],
-    [{ text: 'Test from PluralWare.', test: true }, undefined],
+    [{ text: 'Alex is fronting' }, { tag: 'pluralware-abc', last: 'Alex is fronting', reached: undefined }],
+    [{ text: 'Test from PluralWare.', test: true }, { tag: 'pluralware-abc-test', last: undefined, reached: true }],
   ];
-  for (const [payload, last] of cases) {
-    assert.deepEqual(await push(payload), { shown: [payload.text], last });
+  for (const [payload, { tag, ...kept }] of cases) {
+    assert.deepEqual(await push(payload), { shown: [[payload.text, tag]], ...kept });
   }
 });

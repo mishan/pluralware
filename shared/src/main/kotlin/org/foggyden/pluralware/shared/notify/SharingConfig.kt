@@ -100,6 +100,12 @@ sealed interface Friend {
         val webhookToken: String,
     ) : Friend
 
+    fun withId(id: String): Friend = when (this) {
+        is Private -> copy(id = id)
+        is Simple -> copy(id = id)
+        is Discord -> copy(id = id)
+    }
+
     companion object {
         fun newId(): String = UUID.randomUUID().toString()
     }

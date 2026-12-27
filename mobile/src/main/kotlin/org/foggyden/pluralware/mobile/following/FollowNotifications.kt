@@ -19,6 +19,8 @@ import org.foggyden.pluralware.shared.notify.SwitchPayload
 object FollowNotifications {
     private const val CHANNEL_ID = "friends_fronters"
     private const val ID = 1
+    // Beside a switch's, not in its place.
+    private const val TEST_ID = 2
 
     fun show(context: Context, instance: String, payload: SwitchPayload) {
         val manager = NotificationManagerCompat.from(context)
@@ -34,7 +36,7 @@ object FollowNotifications {
             .apply { payload.switchedAtInstant?.let { setWhen(it.toEpochMilli()).setShowWhen(true) } }
             .build()
         try {
-            manager.notify(instance, ID, notification)
+            manager.notify(instance, if (payload.test) TEST_ID else ID, notification)
         } catch (e: SecurityException) {
             // Permission revoked between the check and the post; nothing to do.
         }
@@ -79,7 +81,9 @@ object FollowNotifications {
     }
 
     fun cancel(context: Context, instance: String) {
-        NotificationManagerCompat.from(context).cancel(instance, ID)
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(instance, ID)
+        manager.cancel(instance, TEST_ID)
     }
 
     // A request code per system: intents that differ only in extras would share one PendingIntent.
