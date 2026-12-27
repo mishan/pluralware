@@ -6,8 +6,10 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import org.foggyden.pluralware.mobile.ui.ConnectPrompt
 import org.foggyden.pluralware.mobile.watch.WatchLink
 import org.foggyden.pluralware.mobile.widget.PhoneWidgetSurfaces
 import org.foggyden.pluralware.shared.api.PluralKitClientFactory
@@ -40,6 +42,7 @@ class AppGraph private constructor(context: Context) {
     val settingsStore = LocalSettingsStore.get(appContext)
     val sharingStore = EncryptedSharingStore.get(appContext)
     val followingStore = EncryptedFollowingStore.get(appContext)
+    val connectPrompt = ConnectPrompt(appContext)
     val watchLink = WatchLink.create(appContext, settingsStore, scope)
 
     // Friends hear about switches made on this phone; the watch announces its
@@ -91,6 +94,8 @@ class AppGraph private constructor(context: Context) {
 
     init {
         scope.launch { PhoneWidgetSurfaces.get(appContext).followToken(tokenStore.tokenFlow) }
+        // Whoever has connected once is offered it in full when they're signed out.
+        scope.launch { tokenStore.tokenFlow.filterNotNull().collect { connectPrompt.setDismissed(false) } }
         scope.launch {
             account.claimUnowned { token ->
                 PluralKitClientFactory.create(

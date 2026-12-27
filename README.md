@@ -8,7 +8,7 @@ watch is optional: the phone app does everything on its own, and lets friends
 know when you switch.
 
 <p align="center">
-  <img src="docs/screenshots/phone-home.png" width="200" alt="The phone's home screen: Alex and Dani fronting, for 2 and 5 hours">
+  <img src="docs/screenshots/phone-home.png" width="200" alt="The phone's home screen: Alex and Dani fronting, for 2 and 5 hours, and below them a followed system where Wren is fronting">
   <img src="docs/screenshots/phone-picker.png" width="200" alt="Choosing fronters on the phone: Dani first, then Alex, with Deselect all at the top and Confirm switch at the bottom">
   <img src="docs/screenshots/phone-history.png" width="200" alt="Recent switches on the phone, with how long ago and when">
 </p>
@@ -27,7 +27,7 @@ folks now. Bug reports and ideas are welcome in
 **On your phone, and on your watch if you have one**
 
 - See who's fronting and for how long.
-- Change fronters: pick one or more members, or switch out.
+- Switch: pick one or more members, or switch out.
 - Browse recent switches.
 
 **On your watch**
@@ -45,14 +45,15 @@ folks now. Bug reports and ideas are welcome in
 - **Share with friends**: when you switch, friends you choose get a
   notification. You decide which members may be named; anyone else shows up
   as "someone else".
-- **Following**: get notified when friends' systems switch.
+- **Follow friends' systems**: get notified when they switch, and look back at
+  what they told you. It needs no PluralKit account.
 
 ## What you need
 
 - An **Android phone** (Android 8.0 or later).
 - Optionally, a watch running **Wear OS 3 or later**, paired with that phone.
   iPhones can't pair with Wear OS watches.
-- A PluralKit system.
+- A PluralKit system, unless you're only following friends.
 
 ## Install
 
@@ -87,8 +88,8 @@ for checking the apps with a tool such as AppVerifier.
 
 1. Get your PluralKit token: in any channel the PluralKit bot can see, or in
    a DM with it, send `pk;token`. PluralKit DMs you the token.
-2. Open PluralWare on your phone, paste the token and tap **Connect**. It
-   shows your current fronters.
+2. Open PluralWare on your phone, tap **Connect**, paste the token and tap
+   **Connect** again. It shows your current fronters.
 3. If you have a watch, open PluralWare on it. The phone sent it your token,
    so it shows your fronters too.
 
@@ -111,7 +112,7 @@ notifications.
 1. Tap **Invite a friend** and have them scan the QR code, or send them the
    link.
 2. They open it in a browser, which works on iPhones and computers too, or
-   paste it into **Following** in their own PluralWare.
+   tap **Follow someone** in their own PluralWare and paste it.
 3. They send you back a **follow code**. Paste it under **Add a friend
    (private)**.
 
@@ -134,7 +135,7 @@ friends → Relay**. That takes some technical setup.
 
 ## Following friends
 
-**On Android**: open **Following** in PluralWare and paste your friend's
+**On Android**: tap **Follow someone** in PluralWare and paste your friend's
 invite. You need a push app to receive notifications; the
 [ntfy](https://ntfy.sh) app works. PluralWare gives you a follow code to
 send back to your friend.

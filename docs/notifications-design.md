@@ -180,8 +180,8 @@ to the receivers. "Reset sharing" generates a new key, after which friends must 
 
 ### 4.4 The Android receiver (in PluralWare)
 
-A **Following** section in the phone app lists the systems this person follows and each one's
-latest fronter line.
+Home in the phone app lists the systems this person follows and each one's latest fronter line, and
+each opens to the switches it has told them about (docs/phone-ui-design.md section 3).
 
 - It registers through the UnifiedPush connector library (`org.unifiedpush.android:connector`,
   one new dependency). The connector decrypts messages, and our code only posts the notification,
@@ -447,7 +447,7 @@ Where the code lives:
   with a Topic (`BadWebPushTopic`), so pushes to it carry none. The watch reports friends who stopped
   receiving to the phone. `WatchDataListenerService` stores the config the phone pushes, then
   deletes the DataItem. Either side's sign-out clears it.
-- Phone: **Share with friends** (`sharing/`) and **Following** (`following/`, with
+- Phone: **Share with friends** (`sharing/`) and following (`following/`, on Home, with
   `FollowPushService` as the UnifiedPush receiver).
 - Web: `web-receiver/`, with no dependencies and no build step. `.github/workflows/pages.yml`
   tests it and publishes it to GitHub Pages, whose address is `Invite.WEB_RECEIVER`.
@@ -460,7 +460,7 @@ Where the code lives:
 Differences from the plan above:
 
 - **Invites are links, shown as a QR code.** An invite is the web receiver's address with the invite
-  in the fragment, so a friend can scan it with any phone camera. PluralWare's Following screen
+  in the fragment, so a friend can scan it with any phone camera. **Follow someone** in PluralWare
   accepts the same link pasted in.
 - **Follow codes come back as text**, through any chat, and are pasted into the sharing screen.
   Scanning them would need a camera and a barcode scanner in the app, which isn't worth it yet.

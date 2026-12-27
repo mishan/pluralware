@@ -24,12 +24,11 @@ object FollowNotifications {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
-        val open = openFollowing(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(payload.system)
             .setContentText(payload.text)
-            .setContentIntent(open)
+            .setContentIntent(openFollowed(context, instance))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .apply { payload.switchedAtInstant?.let { setWhen(it.toEpochMilli()).setShowWhen(true) } }
@@ -42,34 +41,54 @@ object FollowNotifications {
     }
 
     /** The follow code for [system] changed; until they get the new one, nothing arrives. */
-    fun showCodeChanged(context: Context, instance: String, system: String) {
+    fun showCodeChanged(context: Context, instance: String, system: String) = showTrouble(
+        context, instance, "Send $system your new follow code",
+        "Your push service changed your address. Until they have the new code, their switches won't reach you.",
+    )
+
+    /** The push service dropped the follow of [system]; nothing arrives until it's followed again. */
+    fun showStopped(context: Context, instance: String, system: String) = showTrouble(
+        context, instance, "You've stopped hearing from $system",
+        "Your push app dropped them, so their switches don't reach you. Open PluralWare to follow them again.",
+    )
+
+    private fun showTrouble(context: Context, instance: String, title: String, text: String) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Send $system your new follow code")
-            .setContentText("Your push service changed your address. Until they have the new code, their switches won't reach you.")
+            .setContentTitle(title)
+            .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle())
-            .setContentIntent(openFollowing(context))
+            .setContentIntent(openFollowed(context, instance))
             .setAutoCancel(true)
             .build()
         try {
             manager.notify(instance, ID, notification)
         } catch (e: SecurityException) {
-            // Permission revoked between the check and the post; the screen still shows it.
+            // Permission revoked between the check and the post; the app still shows it.
         }
+    }
+
+    /** False if a followed system's notifications wouldn't show: turned off for the app, or just these. */
+    fun areOn(context: Context): Boolean {
+        val manager = NotificationManagerCompat.from(context)
+        val channel = manager.getNotificationChannelCompat(CHANNEL_ID)
+        return manager.areNotificationsEnabled() && channel?.importance != NotificationManagerCompat.IMPORTANCE_NONE
     }
 
     fun cancel(context: Context, instance: String) {
         NotificationManagerCompat.from(context).cancel(instance, ID)
     }
 
-    private fun openFollowing(context: Context): PendingIntent = PendingIntent.getActivity(
+    // A request code per system: intents that differ only in extras would share one PendingIntent.
+    private fun openFollowed(context: Context, instance: String): PendingIntent = PendingIntent.getActivity(
         context,
-        0,
+        instance.hashCode(),
         Intent(context, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_FOLLOWING)
+            .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_FOLLOWED)
+            .putExtra(MainActivity.EXTRA_INSTANCE, instance)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )

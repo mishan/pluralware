@@ -2,13 +2,20 @@ package org.foggyden.pluralware.shared.notify
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -37,75 +44,142 @@ data class Follow(
     val codeChanged: Boolean = false,
     /** Why registering failed, if it did. */
     val problem: String? = null,
+    /** The distributor dropped the registration: nothing arrives until it's followed again. */
+    val stopped: Boolean = false,
     val lastText: String? = null,
     /** ISO-8601; when the system's latest switch happened. */
     val lastSwitchedAt: String? = null,
-)
+) {
+    /**
+     * With the [code] a registration gave us. A different one from before means
+     * the system's copy of the old one no longer works.
+     */
+    fun registered(code: String): Follow = copy(
+        followCode = code,
+        problem = null,
+        stopped = false,
+        codeChanged = codeChanged || (followCode != null && followCode != code),
+    )
 
-/** The receiving side's list of [Follow]s. It holds follow codes, which carry auth secrets. */
+    /** With its registration dropped. The next one needs a new code sent, whatever it is. */
+    fun unregistered(): Follow = copy(stopped = true, followCode = null, codeChanged = lastText != null)
+
+    /**
+     * With [event] as its latest, unless that's a late delivery of an older
+     * switch. A correction may well be older: deleting the latest switch goes
+     * back to the one before.
+     */
+    internal fun receiving(event: FollowEvent): Follow {
+        val shown = lastSwitchedAt?.let(::instantOrNull)
+        val at = instantOrNull(event.switchedAt)
+        val late = shown != null && at != null && at < shown && !SwitchAnnouncement.isCorrection(event.text)
+        return if (late) this else copy(lastText = event.text, lastSwitchedAt = event.switchedAt)
+    }
+}
+
+/** One thing a followed system told us: the worded announcement, since that's all a push has. */
+@Serializable
+data class FollowEvent(
+    val text: String,
+    /** ISO-8601, as the system sent it. */
+    val switchedAt: String,
+    /** Epoch millis. What orders the history: a correction's [switchedAt] can be older than what it corrects. */
+    val receivedAt: Long,
+) {
+    val switchedAtInstant: Instant? get() = instantOrNull(switchedAt)
+}
+
+private fun instantOrNull(iso: String): Instant? = runCatching { Instant.parse(iso) }.getOrNull()
+
+/** The systems this person follows, and what each has told them. It holds follow codes, which carry auth secrets. */
 interface FollowingStore {
     val follows: StateFlow<List<Follow>>
+
+    /** What a followed system has told us, newest first. */
+    fun history(instance: String): Flow<List<FollowEvent>>
     suspend fun upsert(follow: Follow)
     suspend fun update(instance: String, transform: (Follow) -> Follow)
+
+    /** Keeps [event] in the system's history, and shows it as its latest. */
+    suspend fun received(instance: String, event: FollowEvent)
+
+    /** Forgets the follow and its history. */
     suspend fun remove(instance: String)
 }
 
-class InMemoryFollowingStore(initial: List<Follow> = emptyList()) : FollowingStore {
-    private val _follows = MutableStateFlow(initial)
-    override val follows: StateFlow<List<Follow>> = _follows.asStateFlow()
-    override suspend fun upsert(follow: Follow) { _follows.value = _follows.value.upserting(follow) }
-    override suspend fun update(instance: String, transform: (Follow) -> Follow) {
-        _follows.value = _follows.value.map { if (it.instance == instance) transform(it) else it }
-    }
-    override suspend fun remove(instance: String) { _follows.value = _follows.value.filterNot { it.instance == instance } }
-}
-
-/** Production [FollowingStore], encrypted. Process-wide singleton via [get]. */
-class EncryptedFollowingStore private constructor(appContext: Context) : FollowingStore {
+/** Production [FollowingStore], over encrypted preferences. Process-wide singleton via [get]. */
+class EncryptedFollowingStore(private val prefs: SharedPreferences) : FollowingStore {
 
     private val mutex = Mutex()
-    private val prefs: SharedPreferences = EncryptedPrefs.open(appContext, PREFS_FILE)
     private val _follows = MutableStateFlow(read())
     override val follows: StateFlow<List<Follow>> = _follows.asStateFlow()
+    private val historyWrites = MutableStateFlow(0)
+
+    override fun history(instance: String): Flow<List<FollowEvent>> =
+        historyWrites.map { readHistory(instance) }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     override suspend fun upsert(follow: Follow) = write { it.upserting(follow) }
 
-    override suspend fun update(instance: String, transform: (Follow) -> Follow) = write { list ->
-        list.map { if (it.instance == instance) transform(it) else it }
-    }
+    override suspend fun update(instance: String, transform: (Follow) -> Follow) = write { it.updating(instance, transform) }
 
-    override suspend fun remove(instance: String) = write { list -> list.filterNot { it.instance == instance } }
+    override suspend fun received(instance: String, event: FollowEvent) = write(
+        history = {
+            val kept = readHistory(instance)
+            // A retry, or the relay and an app both sending.
+            val known = kept.any { it.switchedAt == event.switchedAt && it.text == event.text }
+            if (!known && _follows.value.any { it.instance == instance }) {
+                putString(historyKey(instance), json.encodeToString(historySerializer, (listOf(event) + kept).take(MAX_HISTORY)))
+            }
+        },
+    ) { it.updating(instance) { follow -> follow.receiving(event) } }
+
+    override suspend fun remove(instance: String) =
+        write(history = { remove(historyKey(instance)) }) { list -> list.filterNot { it.instance == instance } }
 
     // commit(), not apply(): already on IO, and the push service's process may
     // end as soon as its callback returns.
-    private suspend fun write(change: (List<Follow>) -> List<Follow>) = withContext(Dispatchers.IO) {
+    private suspend fun write(
+        history: SharedPreferences.Editor.() -> Unit = {},
+        change: (List<Follow>) -> List<Follow>,
+    ) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val next = change(_follows.value)
-            prefs.edit().putString(KEY_FOLLOWS, json.encodeToString(serializer, next)).commit()
+            prefs.edit().putString(KEY_FOLLOWS, json.encodeToString(serializer, next)).apply(history).commit()
             _follows.value = next
+            historyWrites.update { it + 1 }
         }
     }
 
-    private fun read(): List<Follow> =
-        prefs.getString(KEY_FOLLOWS, null)
+    private fun read(): List<Follow> = prefs.decode(KEY_FOLLOWS, serializer)
+
+    private fun readHistory(instance: String): List<FollowEvent> = prefs.decode(historyKey(instance), historySerializer)
+
+    private fun <T> SharedPreferences.decode(key: String, serializer: KSerializer<List<T>>): List<T> =
+        getString(key, null)
             ?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }
             .orEmpty()
 
     companion object {
         private const val PREFS_FILE = "pluralware_following"
         private const val KEY_FOLLOWS = "follows"
+        private const val MAX_HISTORY = 100
         private val json = Json { ignoreUnknownKeys = true }
         private val serializer = ListSerializer(Follow.serializer())
+        private val historySerializer = ListSerializer(FollowEvent.serializer())
+
+        private fun historyKey(instance: String) = "history_$instance"
 
         @Volatile private var instance: EncryptedFollowingStore? = null
 
         fun get(context: Context): EncryptedFollowingStore =
             instance ?: synchronized(this) {
-                instance ?: EncryptedFollowingStore(context.applicationContext).also { instance = it }
+                instance ?: EncryptedFollowingStore(EncryptedPrefs.open(context.applicationContext, PREFS_FILE)).also { instance = it }
             }
     }
 }
 
+private fun List<Follow>.updating(instance: String, transform: (Follow) -> Follow): List<Follow> =
+    map { if (it.instance == instance) transform(it) else it }
+
 private fun List<Follow>.upserting(follow: Follow): List<Follow> =
-    if (any { it.instance == follow.instance }) map { if (it.instance == follow.instance) follow else it }
-    else this + follow
+    if (any { it.instance == follow.instance }) updating(follow.instance) { follow } else this + follow

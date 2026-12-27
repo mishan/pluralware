@@ -7,11 +7,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.foggyden.pluralware.mobile.sharing.shareText
 import org.foggyden.pluralware.shared.notify.Follow
+import org.foggyden.pluralware.shared.notify.FollowEvent
 import org.foggyden.pluralware.shared.notify.FollowingStore
 import org.foggyden.pluralware.shared.notify.Invite
 import org.unifiedpush.android.connector.UnifiedPush
@@ -19,7 +22,8 @@ import org.unifiedpush.android.connector.UnifiedPush
 /**
  * Following other systems: accept an invite, register for pushes through the
  * person's UnifiedPush distributor, and hand back a follow code
- * (docs/notifications-design.md §4.1, §4.4).
+ * (docs/notifications-design.md §4.1, §4.4). It belongs to the whole app, not
+ * one screen: registering goes on after Follow has given way to the next.
  */
 class FollowingViewModel(
     private val store: FollowingStore,
@@ -31,11 +35,18 @@ class FollowingViewModel(
     private val _inviteError = MutableStateFlow<String?>(null)
     val inviteError: StateFlow<String?> = _inviteError.asStateFlow()
 
+    fun history(instance: String): Flow<List<FollowEvent>> = store.history(instance)
+
+    fun clearInviteError() {
+        _inviteError.value = null
+    }
+
     /**
      * Follows the system in [inviteText]. Needs an [Activity] because picking a
-     * distributor may show a chooser. Returns whether the invite was valid.
+     * distributor may show a chooser. Returns whether the invite was valid;
+     * [onFollowed] gets the follow's instance once it's saved.
      */
-    fun follow(activity: Activity, inviteText: String, myName: String): Boolean {
+    fun follow(activity: Activity, inviteText: String, myName: String, onFollowed: (String) -> Unit): Boolean {
         val invite = Invite.parse(inviteText)
         if (invite == null) {
             _inviteError.value = "That isn't a PluralWare invite."
@@ -50,29 +61,33 @@ class FollowingViewModel(
         )
         viewModelScope.launch {
             store.upsert(follow)
+            onFollowed(follow.instance)
             register(activity, follow)
         }
         return true
     }
 
-    /** Tries registering again, e.g. after installing a distributor. */
+    /** Tries registering again, e.g. after installing a distributor, or once one dropped it. */
     fun retry(activity: Activity, follow: Follow) {
         viewModelScope.launch {
-            store.update(follow.instance) { it.copy(problem = null) }
+            store.update(follow.instance) { it.copy(problem = null, stopped = false) }
             register(activity, follow)
         }
     }
 
-    /** The user shared their (new) follow code; stop nagging. */
-    fun codeShared(follow: Follow) {
+    /** Offers the follow code to whichever app they'll send it with. A changed code then stops nagging. */
+    fun sendCode(context: Context, follow: Follow) {
+        val code = follow.followCode ?: return
+        shareText(context, "Here's my PluralWare follow code. Paste it under Share with friends:\n\n$code")
         if (!follow.codeChanged) return
         viewModelScope.launch { store.update(follow.instance) { it.copy(codeChanged = false) } }
     }
 
     fun unfollow(follow: Follow) {
-        UnifiedPush.unregister(appContext, follow.instance)
         viewModelScope.launch {
+            // Forgotten first, so the distributor's answer isn't taken for it dropping the follow.
             store.remove(follow.instance)
+            UnifiedPush.unregister(appContext, follow.instance)
             FollowNotifications.cancel(appContext, follow.instance)
         }
     }

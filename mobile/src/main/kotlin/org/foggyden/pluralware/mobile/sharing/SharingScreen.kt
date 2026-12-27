@@ -115,8 +115,8 @@ fun SharingScreen(viewModel: SharingViewModel, onBack: () -> Unit) {
                 onShareInvite = { link ->
                     shareText(
                         context,
-                        "Follow ${config.title}'s switches: open this link, or paste it into " +
-                            "PluralWare's Following screen.\n\n$link",
+                        "Follow ${config.title}'s switches: open this link, or in PluralWare " +
+                            "tap Follow someone and paste it.\n\n$link",
                     )
                 },
                 onAddFollowCode = viewModel::addFollowCode,

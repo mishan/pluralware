@@ -106,8 +106,9 @@ the payload has no member list, only the worded announcement, so history is that
 - `followed/{instance}` shows the latest at the top as on the card, then the list, under a heading
   for each day. Corrections ("Correction: ...") appear as their own entries.
 - `Follow.lastText` and `lastSwitchedAt` stay as the card's source, so drawing Home doesn't read
-  the history. They're updated only by a push whose `switchedAt` is at least as new, so a late
-  delivery can't take the card back in time.
+  the history. A push whose `switchedAt` is older doesn't update them, so a late delivery can't take
+  the card back in time, unless it's a correction: deleting the latest switch goes back to an older
+  one.
 
 ## 4. Settings, in sections
 

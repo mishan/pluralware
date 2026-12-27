@@ -1,5 +1,6 @@
 package org.foggyden.pluralware.shared.ui.state
 
+import java.io.IOException
 import java.time.Instant
 import org.foggyden.pluralware.shared.api.PluralKitHttpException
 import org.foggyden.pluralware.shared.model.Member
@@ -27,6 +28,7 @@ private fun Throwable.userMessage(fallback: String): String {
         http?.isUnauthorized == true ->
             "PluralKit no longer accepts this token. Sign out, then connect again."
         http?.isRateLimited == true -> "PluralKit is busy. Try again in a minute."
+        this is IOException -> "Couldn't reach PluralKit. Check your connection and try again."
         else -> message ?: fallback
     }
 }
@@ -40,6 +42,8 @@ data class FrontersState(
     val streaks: Map<String, FronterStreak> = emptyMap(),
     /** True while a background/manual refresh is in flight over existing content. */
     val refreshing: Boolean = false,
+    /** The last refresh didn't work, so what's shown may be old. */
+    val refreshFailed: Boolean = false,
 )
 
 /**

@@ -40,15 +40,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun Intent.route(): String? = when (getStringExtra(EXTRA_SCREEN)) {
-        SCREEN_FOLLOWING -> Routes.FOLLOWING
+        SCREEN_FOLLOWED -> getStringExtra(EXTRA_INSTANCE)?.let(Routes::followed)
         SCREEN_PICK -> Routes.PICK
         else -> null
     }
 
     companion object {
-        /** Which screen to open: a friend's notification opens Following, the widget's Switch button the picker. */
+        /** Which screen to open: a followed system's notification opens that system ([EXTRA_INSTANCE]), the widget's Switch button the picker. */
         const val EXTRA_SCREEN = "org.foggyden.pluralware.mobile.SCREEN"
-        const val SCREEN_FOLLOWING = "following"
+        const val SCREEN_FOLLOWED = "followed"
+        const val EXTRA_INSTANCE = "org.foggyden.pluralware.mobile.INSTANCE"
         const val SCREEN_PICK = "pick"
     }
 }

@@ -12,6 +12,7 @@ import org.foggyden.pluralware.shared.ui.listOfNames
  * read as "someone", so the text doesn't give away how many are hidden.
  */
 object SwitchAnnouncement {
+    private const val CORRECTION = "Correction: "
 
     /**
      * Said when a fix changed who's fronting now: Simple-mode friends keep
@@ -21,8 +22,11 @@ object SwitchAnnouncement {
         val text = textOf(front, sharedMemberUuids)
         // A name keeps its capital; "Someone…" and "Switched out" read on in lower case.
         val named = front != null && front.members.any { it.uuid in sharedMemberUuids }
-        return "Correction: " + if (named) text else text.replaceFirstChar { it.lowercase() }
+        return CORRECTION + if (named) text else text.replaceFirstChar { it.lowercase() }
     }
+
+    /** Whether an announcement is a [correction], the only thing in a push that says so. */
+    fun isCorrection(text: String): Boolean = text.startsWith(CORRECTION)
 
     /** [text], with no switch at all reading as switched out. */
     fun textOf(front: Switch?, sharedMemberUuids: Set<String>): String =

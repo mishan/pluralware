@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.foggyden.pluralware.shared.notify.EncryptedFollowingStore
 import org.foggyden.pluralware.shared.notify.FollowCode
+import org.foggyden.pluralware.shared.notify.FollowEvent
 import org.foggyden.pluralware.shared.notify.SwitchPayload
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
@@ -35,12 +36,12 @@ class FollowPushService : PushService() {
                     p256dh = keys.pubKey,
                     auth = keys.auth,
                 )
-                val encoded = code.encode()
-                // A changed endpoint means a new code, and the system's copy of the
-                // old one stops working. Say so, loudly: nothing else would.
-                val changed = follow.followCode != null && follow.followCode != encoded
-                if (changed) FollowNotifications.showCodeChanged(applicationContext, instance, follow.system)
-                follow.copy(followCode = encoded, problem = null, codeChanged = follow.codeChanged || changed)
+                val registered = follow.registered(code.encode())
+                // The system's copy of the old code stops working. Say so, loudly: nothing else would.
+                if (registered.codeChanged && !follow.codeChanged) {
+                    FollowNotifications.showCodeChanged(applicationContext, instance, follow.system)
+                }
+                registered
             }
         }
     }
@@ -51,7 +52,7 @@ class FollowPushService : PushService() {
         if (!message.decrypted) return@runBlocking
         val payload = SwitchPayload.fromBytes(message.content) ?: return@runBlocking
         if (store.follows.value.none { it.instance == instance }) return@runBlocking
-        store.update(instance) { it.copy(lastText = payload.text, lastSwitchedAt = payload.switchedAt) }
+        store.received(instance, FollowEvent(payload.text, payload.switchedAt, System.currentTimeMillis()))
         FollowNotifications.show(applicationContext, instance, payload)
     }
 
@@ -66,7 +67,9 @@ class FollowPushService : PushService() {
     }
 
     override fun onUnregistered(instance: String) = runBlocking(Dispatchers.IO) {
-        store.remove(instance)
-        FollowNotifications.cancel(applicationContext, instance)
+        store.update(instance) { follow ->
+            if (!follow.stopped) FollowNotifications.showStopped(applicationContext, instance, follow.system)
+            follow.unregistered()
+        }
     }
 }

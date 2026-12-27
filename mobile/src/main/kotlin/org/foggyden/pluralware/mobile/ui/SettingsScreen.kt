@@ -45,7 +45,6 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onOpenSharing: () -> Unit,
-    onOpenFollowing: () -> Unit,
 ) {
     val system by viewModel.system.collectAsState()
     val settings by viewModel.settings.collectAsState()
@@ -61,7 +60,6 @@ fun SettingsScreen(
         onSendToWatch = viewModel::sendToWatch,
         onSelectInterval = viewModel::setRefreshInterval,
         onOpenSharing = onOpenSharing,
-        onOpenFollowing = onOpenFollowing,
     )
 }
 
@@ -76,7 +74,6 @@ internal fun SettingsContent(
     onSendToWatch: () -> Unit,
     onSelectInterval: (RefreshInterval) -> Unit,
     onOpenSharing: () -> Unit,
-    onOpenFollowing: () -> Unit,
 ) {
     var confirmingDisconnect by rememberSaveable { mutableStateOf(false) }
     Scaffold(topBar = { BackTopBar("Settings", onBack = onBack) }) { padding ->
@@ -144,12 +141,11 @@ internal fun SettingsContent(
 
             SettingsCard("Friends") {
                 Text(
-                    text = "Let friends know when you switch, or follow systems who share with you.",
+                    text = "Let friends know when you switch.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 WideOutlinedButton("Share with friends", onClick = onOpenSharing)
-                WideOutlinedButton("Following", onClick = onOpenFollowing)
             }
         }
     }

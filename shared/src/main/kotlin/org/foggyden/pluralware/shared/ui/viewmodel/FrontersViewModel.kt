@@ -121,7 +121,7 @@ class FrontersViewModel(
                     // Keep stale content visible and just stop the spinner — unless
                     // the token was rejected, which no amount of waiting fixes.
                     _state.value = if (cur is UiState.Content && !frontersResult.isUnauthorized) {
-                        UiState.Content(cur.value.copy(refreshing = false))
+                        UiState.Content(cur.value.copy(refreshing = false, refreshFailed = true))
                     } else {
                         frontersResult.toUiError("Couldn't load fronters")
                     }

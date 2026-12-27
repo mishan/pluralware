@@ -190,9 +190,11 @@ On a phone without Wear OS, `WatchLink.shareSwitch` tries once and then stays qu
 
 ### Phone UI
 
-`PhoneApp` mirrors the watch: signed out, a `NavHost` with **Connect** and **Following**; signed
-in, one keyed on the token, with a `Session` from the same `SessionHolder`, and routes `home`,
-`pick`, `history`, `settings`, `sharing`, `following`. The signed-out screens' ViewModels live in
+`PhoneApp` has one `NavHost`, keyed on the token, that starts at `home` for everyone: **Your
+system** (who's fronting, or an offer to connect), then **Systems you follow**
+(`docs/phone-ui-design.md`). `connect`, `follow` and `followed/{instance}` need no token; `pick`,
+`history`, `members`, `settings` and `sharing` are added with a token's `Session`, from the same
+`SessionHolder` as the watch's. The signed-out screens' ViewModels live in
 `SignedOutStore`, emptied on sign-in. `AppGraph` holds the process-wide pieces (stores, `WatchLink`,
 sign-out, the phone's `SwitchAnnouncer`). Each screen has a stateless `…Content` composable taking
 UI state, which is what previews and the UI tests render. The theme is PluralKit amber in
@@ -253,7 +255,9 @@ what's built. In short:
   are recorded in its `SharingStore` and reported to the other device on
   `/pluralware/sharing-status`, which keeps them apart (`peerGoneFlow`) and skips them too. Each
   device reports only its own findings, so nothing echoes.
-- The phone's **Following** screen is the receiving side, through UnifiedPush (`FollowPushService`).
+- The phone's `following/` is the receiving side, through UnifiedPush (`FollowPushService`). Each
+  push goes into that system's history in `FollowingStore`. A follow whose registration is dropped
+  is kept, marked as stopped.
   `web-receiver/` is the same for browsers: static, no dependencies, published to GitHub Pages by
   `.github/workflows/pages.yml`. Test it with `node --test 'web-receiver/test/*.test.mjs'`.
 - `relay/` is the optional server that turns PluralKit's dispatch webhook into notifications

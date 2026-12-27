@@ -23,7 +23,8 @@ sends nothing to its developer.
   and the names of the members you chose to share. It never holds your PluralKit token. It runs
   on a server you control, and it writes the notifications it sends, so whoever runs it can read
   them, Private ones included.
-- **Following friends** uses UnifiedPush and the distributor app you choose (such as ntfy).
+- **Following friends** uses UnifiedPush and the distributor app you choose (such as ntfy). What each
+  system tells you, its latest 100 switches, is kept encrypted on your phone until you unfollow it.
 
 Nothing is backed up or transferred to a new device: the encryption key never leaves the device.
 Disconnecting in the app's settings deletes your token and sharing settings from the phone. The
