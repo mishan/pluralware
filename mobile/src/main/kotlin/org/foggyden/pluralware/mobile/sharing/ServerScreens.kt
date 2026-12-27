@@ -33,7 +33,7 @@ import org.foggyden.pluralware.shared.notify.RelaySettings
 
 @Composable
 internal fun NtfyContent(server: NtfyServer?, error: String?, onBack: () -> Unit, onSave: (String, String) -> Unit) {
-    var url by remember(server) { mutableStateOf(server?.baseUrl.orEmpty()) }
+    var url by rememberSaveable(server) { mutableStateOf(server?.baseUrl.orEmpty()) }
     var token by remember(server) { mutableStateOf(server?.accessToken.orEmpty()) }
     SettingsPage("ntfy server", onBack = onBack) {
         Hint(
@@ -127,7 +127,7 @@ private fun RelayForm(
     removeFailed: Boolean,
     actions: RelayActions,
 ) {
-    var url by remember(relay?.url) { mutableStateOf(relay?.url.orEmpty()) }
+    var url by rememberSaveable(relay?.url) { mutableStateOf(relay?.url.orEmpty()) }
     var secret by remember(relay?.adminSecret) { mutableStateOf(relay?.adminSecret.orEmpty()) }
     var token by remember(relay?.signingToken) { mutableStateOf(relay?.signingToken.orEmpty()) }
     Hint(

@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -15,6 +16,7 @@ import org.foggyden.pluralware.mobile.widget.PhoneWidgetSurfaces
 import org.foggyden.pluralware.shared.api.PluralKitClientFactory
 import org.foggyden.pluralware.shared.api.PluralKitToken
 import org.foggyden.pluralware.shared.handoff.SharingHandoff
+import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.notify.EncryptedFollowingStore
 import org.foggyden.pluralware.shared.notify.EncryptedSharingStore
 import org.foggyden.pluralware.shared.notify.RelayClient
@@ -55,6 +57,9 @@ class AppGraph private constructor(context: Context) {
     // A rename of a shared member reaches the relay, which announces with the names it was given.
     val relayWrites = Mutex()
     private val relayClient = RelayClient.create(BuildConfig.VERSION_NAME)
+    /** Each member as edited here, for the sharing settings' own copy. */
+    val memberEdits = MutableSharedFlow<Member>(extraBufferCapacity = 64)
+
     private val relayNames = RelayNameSync(sharingStore, relayWrites) { relay, config ->
         runCatching { relayClient.upload(relay, config) }
     }
@@ -70,6 +75,7 @@ class AppGraph private constructor(context: Context) {
             client,
             onFrontCorrected = { before, front -> announcer.onFrontCorrected(appContext, before, front) },
             onMemberEdited = { member, fields ->
+                memberEdits.tryEmit(member)
                 scope.launch { relayNames.memberEdited(member, fields) { (repository.refreshMembers() as? PkResult.Success)?.value } }
             },
             onMemberDeleted = { uuid ->

@@ -5,11 +5,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -59,6 +63,8 @@ class SharingViewModel(
     private val readWatchStatus: suspend () -> Set<String> = { SharingHandoff.readStatus(appContext) },
     /** Held for every write to the relay, by everything that writes to it. */
     private val relayWrites: Mutex = Mutex(),
+    /** Each member as edited in this app. */
+    private val memberEdits: Flow<Member> = emptyFlow(),
     /** A test message to one friend; null if they're no longer one. */
     private val testFriend: suspend (String) -> SendOutcome? = { null },
     private val testDiscord: suspend (DiscordWebhook.Address, String) -> SendOutcome = { address, title ->
@@ -118,6 +124,10 @@ class SharingViewModel(
     /** Relays let go of while unreachable; see [SharingStore.orphanedRelays]. */
     val orphanedRelays: StateFlow<List<RelaySettings>> = sharingStore.orphanedRelays
 
+    private val editsWhileLoading = mutableListOf<Member>()
+
+    private fun List<Member>.with(edited: Member) = map { if (it.uuid == edited.uuid) edited else it }
+
     // Local edits run one at a time, each reading the config the previous one
     // saved. Relay uploads run one at a time on their own lock, each sending
     // the config as it is when its turn comes, so an older upload can never
@@ -127,12 +137,17 @@ class SharingViewModel(
     init {
         load()
         retryOrphans()
-        // Whether the watch got the last change isn't kept, so make sure. Signed out, it's to have no copy.
-        viewModelScope.launch { if (tokenStore.getToken() != null) retryWatch() }
+        // Kept up with even when a reload fails: RelayNameSync gives the relay each new name, and an
+        // upload from here mustn't put the old one back.
+        memberEdits.onEach { edited ->
+            editsWhileLoading += edited
+            _state.update { it.copy(members = it.members.with(edited)) }
+        }.launchIn(viewModelScope)
     }
 
     fun load() {
         _state.update { it.copy(loading = true, loadError = null) }
+        editsWhileLoading.clear()
         viewModelScope.launch {
             val token = tokenStore.getToken() ?: run {
                 _state.update { it.copy(loading = false, loadError = "Connect your PluralKit account first.") }
@@ -140,7 +155,9 @@ class SharingViewModel(
             }
             try {
                 val (system, members) = loadSystem(token)
-                _state.update { it.copy(loading = false, system = system, members = members) }
+                _state.update {
+                    it.copy(loading = false, system = system, members = editsWhileLoading.fold(members) { all, edited -> all.with(edited) })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -445,7 +462,7 @@ class SharingViewModel(
         viewModelScope.launch { sharingStore.removeOrphan(relay) }
     }
 
-    fun retryRelay() = if (_state.value.loadError != null) load() else requestRelaySync()
+    fun retryRelay() = if (_state.value.system == null) load() else requestRelaySync()
 
     private fun change(transform: (SharingConfig) -> SharingConfig) {
         viewModelScope.launch { editLock.withLock { save(transform(config.value)) } }
@@ -491,8 +508,7 @@ class SharingViewModel(
     private suspend fun uploadNow(config: SharingConfig): Boolean {
         val relay = config.relay ?: return false
         if (relay.signingToken == null) return false
-        // Members from before a reload may have old names, and the relay may have newer ones.
-        if (_state.value.run { system == null || loading || loadError != null }) {
+        if (_state.value.system == null) {
             _state.update {
                 it.copy(relayError = "Your members haven't loaded, so the relay can't be updated yet. Retry once they have.")
             }
@@ -530,6 +546,7 @@ class SharingViewModel(
         private val appContext: Context,
         private val relayWrites: Mutex,
         private val announcer: SwitchAnnouncer,
+        private val memberEdits: Flow<Member>,
     ) : androidx.lifecycle.ViewModelProvider.Factory by viewModelFactory({
         initializer {
             SharingViewModel(
@@ -537,6 +554,7 @@ class SharingViewModel(
                 sharingStore,
                 appContext,
                 relayWrites = relayWrites,
+                memberEdits = memberEdits,
                 testFriend = { announcer.test(appContext, it) },
             )
         }

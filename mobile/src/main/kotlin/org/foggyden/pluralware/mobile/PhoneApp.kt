@@ -169,7 +169,7 @@ fun PhoneApp(graph: AppGraph, requestedRoute: String?, onRequestHandled: () -> U
                     nav = nav,
                     owner = owner,
                     sharingFactory = SharingViewModel.Factory(
-                        graph.tokenStore, graph.sharingStore, context, graph.relayWrites, graph.announcer,
+                        graph.tokenStore, graph.sharingStore, context, graph.relayWrites, graph.announcer, graph.memberEdits,
                     ),
                     settingsFactory = session?.let { SettingsViewModel.Factory(it.repository, graph) },
                 )

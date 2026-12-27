@@ -30,6 +30,7 @@ import org.foggyden.pluralware.mobile.watch.WatchState
 import org.foggyden.pluralware.shared.api.PluralKitToken
 import org.foggyden.pluralware.shared.notify.Friend
 import org.foggyden.pluralware.shared.notify.InMemorySharingStore
+import org.foggyden.pluralware.shared.notify.SendOutcome
 import org.foggyden.pluralware.shared.notify.SharingConfig
 import org.foggyden.pluralware.shared.notify.SharingStore
 import org.foggyden.pluralware.shared.repository.InMemoryTokenStore
@@ -76,6 +77,7 @@ class SettingsRoutesTest {
                                 loadSystem = { error("offline") },
                                 pushToWatch = {},
                                 readWatchStatus = { emptySet() },
+                                testFriend = { SendOutcome.Delivered },
                             )
                         }
                     },
@@ -137,6 +139,24 @@ class SettingsRoutesTest {
         compose.waitForIdle()
 
         compose.onNodeWithText("Your system").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a friend given a new id by a test stays on screen, until they're removed`() {
+        writing.complete(Unit)
+        kotlinx.coroutines.runBlocking { inner.setPeerGone(mapOf("s1" to 1L)) }
+        settings()
+        tap("Friends")
+        tap("Kit")
+
+        tap("Send a test")
+        compose.onNodeWithText("Sent. Ask them if it arrived.").assertExists()
+        assertEquals(false, inner.configFlow.value.friends.single().id == "s1")
+
+        tap("Remove")
+        compose.onNode(hasText("Remove") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Add a friend").assertIsDisplayed()
     }
 
     @Test

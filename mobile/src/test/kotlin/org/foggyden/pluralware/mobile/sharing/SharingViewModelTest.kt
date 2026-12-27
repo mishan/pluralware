@@ -103,7 +103,7 @@ class SharingViewModelTest {
     private var loads = 0
 
     private var membersLoad = true
-    private var members = listOf(alex)
+    private val memberEdits = kotlinx.coroutines.flow.MutableSharedFlow<Member>()
     private var watchGone = emptySet<String>()
     private var loading: suspend () -> Unit = {}
 
@@ -114,13 +114,14 @@ class SharingViewModelTest {
         loadSystem = {
             loads++
             loading()
-            if (membersLoad && this.membersLoad) system to members else error("offline")
+            if (membersLoad && this.membersLoad) system to listOf(alex) else error("offline")
         },
         relayClient = RelayClient.create("test"),
         pushToWatch = { if (watchReachable) pushedToWatch += it else error("no watch") },
         readWatchStatus = { watchGone },
         testFriend = { testAnswer(it) },
         relayWrites = relayWrites,
+        memberEdits = memberEdits,
         testDiscord = { address, title -> discordPosts += address to title; discordAnswer() },
     ).also { created += it }
 
@@ -433,28 +434,28 @@ class SharingViewModelTest {
     }
 
     @Test
-    fun `members from before a reload never reach the relay, while it runs or once it has failed`() {
-        val vm = viewModel()
-        eventually("initial sync") { puts.size == 1 }
-        members = listOf(alex.copy(name = "Sam"))
-        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
-        loading = { hold.await() }
+    fun `a rename reaches the relay from here too, whether a reload is out, fails, or read the old name`() {
+        val sam = alex.copy(name = "Sam")
+        val cases = listOf("reload fails" to false, "reload read the old name" to true)
+        for ((what, works) in cases) {
+            puts.clear()
+            loading = {}
+            membersLoad = true
+            val vm = viewModel()
+            eventually("initial sync") { puts.size == 1 }
+            val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+            loading = { hold.await() }
+            membersLoad = works
 
-        membersLoad = false
-        vm.opened()
-        vm.setTitle("While loading")
-        eventually("refused") { vm.state.value.relayError != null }
-        hold.complete(Unit)
-        eventually("failed") { vm.state.value.loadError != null }
-        vm.setTitle("After it failed")
-        eventually("saved") { store.configFlow.value.title == "After it failed" }
-        assertEquals("nothing uploaded since", 1, puts.size)
+            vm.opened()
+            runBlocking { memberEdits.emit(sam) }
+            vm.removeFriend("nobody")
+            eventually("$what: an edit made meanwhile isn't held up") { puts.size == 2 }
+            hold.complete(Unit)
+            eventually("$what: reloaded") { !vm.state.value.loading && puts.size == 3 }
 
-        membersLoad = true
-        vm.retryRelay()
-        eventually("uploaded") { puts.size == 2 }
-        assertTrue(puts.last(), puts.last().contains("Sam") && !puts.last().contains("Alex"))
-        eventually("no complaint left") { vm.state.value.relayError == null }
+            for (put in puts.drop(1)) assertTrue("$what: $put", "Sam" in put && "Alex" !in put)
+        }
     }
 
     @Test

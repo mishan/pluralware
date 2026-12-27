@@ -225,8 +225,11 @@ fun NavGraphBuilder.settingsRoutes(
         val lastSent by vm.lastSent.collectAsState()
         val friend = config.friends.firstOrNull { it.id == id } ?: config.friends.firstOrNull { it.id == state.newIds[id] }
         if (friend == null) {
-            // Removed, or given a new id along with a new follow code. A test's new id may only be on its way.
-            LaunchedEffect(state.newIds) { if (id !in vm.state.value.newIds) nav.leave(entry) }
+            // Removed, or given a new id along with a new follow code; not a test's, only on its way here.
+            LaunchedEffect(Unit) {
+                val now = vm.state.value.newIds[id]
+                if (vm.config.value.friends.none { it.id == now }) nav.leave(entry)
+            }
             return@composable
         }
         FriendContent(
