@@ -44,6 +44,9 @@ internal class FlakyClient(val pk: MockPluralKitClient = MockPluralKitClient(art
     var fronterFetchError: Exception? = null
     var recentSwitchesFail = false
 
+    /** The next fronters fetch answers this, as if someone had just switched. */
+    var answerNextFronterFetch: Switch? = null
+
     /** PluralKit's refusals of the writes it was sent, by code. */
     val refusals = mutableListOf<Int?>()
     var fronterFetchFailures = 0
@@ -91,6 +94,7 @@ internal class FlakyClient(val pk: MockPluralKitClient = MockPluralKitClient(art
     override suspend fun moveSwitch(uuid: String, to: Instant) = write { pk.moveSwitch(uuid, to) }
     override suspend fun setSwitchMembers(uuid: String, memberUuids: List<String>) =
         write { pk.setSwitchMembers(uuid, memberUuids) }
+    override suspend fun registerSwitch(memberUuids: List<String>) = write { pk.registerSwitch(memberUuids) }
     override suspend fun deleteSwitch(uuid: String) = write { pk.deleteSwitch(uuid) }
     override suspend fun createMember(name: String) = write {
         creates += name
@@ -106,7 +110,7 @@ internal class FlakyClient(val pk: MockPluralKitClient = MockPluralKitClient(art
             fronterFetchFailures--
             throw IOException("Network unreachable")
         }
-        val answer = pk.getCurrentFronters()
+        val answer = answerNextFronterFetch?.also { answerNextFronterFetch = null } ?: pk.getCurrentFronters()
         duringFronterFetch()
         holdFronterFetch?.also { holdFronterFetch = null }?.await()
         return answer

@@ -597,14 +597,59 @@ class PluralKitRepositoryWritesTest {
 
     @Test
     fun `retrying a lost members fix of the current switch still tells friends`() = runTest {
-        val latest = history().first()
-        val fix = listOf(members()[4].uuid)
+        for (lost in listOf(IOException("Connection reset"), PluralKitHttpException(502, "Bad Gateway"))) {
+            val latest = client.pk.registerSwitch(listOf(members()[5].uuid))
+            corrected.clear()
+            val fix = listOf(members()[4].uuid)
+            client.loseNextResponse = true
+            client.lostResponse = lost
+            assertTrue("$lost", repository.setSwitchMembers(latest.uuid, fix) is PkResult.Failure)
+
+            assertTrue("$lost: the retry", repository.setSwitchMembers(latest.uuid, fix).isSuccess())
+
+            assertEquals("$lost", fix, corrected.single()!!.members.map { it.uuid })
+        }
+    }
+
+    @Test
+    fun `retrying a lost switch succeeds and tells friends once`() = runTest {
+        val picked = listOf(members()[4].uuid)
+        for (lost in listOf(IOException("Connection reset"), PluralKitHttpException(502, "Bad Gateway"))) {
+            client.pk.registerSwitch(listOf(members()[5].uuid))
+            registered.clear()
+            client.loseNextResponse = true
+            client.lostResponse = lost
+            assertTrue("$lost", repository.registerSwitch(picked) is PkResult.Failure)
+            val landed = history().first()
+            assertEquals("$lost", picked, landed.members.map { it.uuid })
+            client.refuseNextWrite = PluralKitHttpException(429, "Slow down")
+            assertTrue("$lost: told to slow down", repository.registerSwitch(picked) is PkResult.Failure)
+
+            assertTrue("$lost: the retry", repository.registerSwitch(picked).isSuccess())
+
+            assertEquals("$lost", landed, history().first())
+            assertEquals("$lost", landed, repository.currentFronters.value)
+            assertEquals("$lost", listOf(landed), registered)
+        }
+    }
+
+    @Test
+    fun `a front that isn't this switch's doing is never told to friends as if it were`() = runTest {
+        val picked = listOf(members()[4].uuid)
+        val refused = PluralKitHttpException(404, "Member not found")
+        client.refuseNextWrite = refused
+        assertEquals(PkResult.Failure(refused), repository.registerSwitch(picked))
+        client.pk.registerSwitch(picked)
+        assertTrue("already the front, made elsewhere", repository.registerSwitch(picked) is PkResult.Failure)
+
+        client.pk.registerSwitch(listOf(members()[5].uuid))
         client.loseNextResponse = true
-        assertTrue(repository.setSwitchMembers(latest.uuid, fix) is PkResult.Failure)
+        repository.registerSwitch(picked)
+        val since = Switch("since", Instant.now(), listOf(members()[2]))
+        client.answerNextFronterFetch = since
+        assertTrue("someone else switched right after", repository.registerSwitch(picked) is PkResult.Failure)
 
-        assertTrue("the retry", repository.setSwitchMembers(latest.uuid, fix).isSuccess())
-
-        assertEquals(fix, corrected.single()!!.members.map { it.uuid })
+        assertEquals(emptyList<Switch>(), registered)
     }
 
     // --- The fetch after a write ---------------------------------------------------------------
