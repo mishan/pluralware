@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import org.foggyden.pluralware.mobile.ui.components.TextForm
 import org.foggyden.pluralware.mobile.ui.theme.PluralWareTheme
 import org.foggyden.pluralware.mobile.watch.WatchState
 import org.foggyden.pluralware.shared.notify.Friend
@@ -179,12 +180,13 @@ class SettingsScreensTest {
     }
 
     @Test
-    fun `the title is changed in a dialog that warns who sees it`() {
-        show(SettingsUi(config = config))
-        tap("Notification title")
+    fun `the title is changed by a form that warns who sees it`() {
+        compose.setContent {
+            PluralWareTheme { TextForm("Notification title", "Sample", { events += "title:$it" }, {}, TITLE_EXPLANATION) }
+        }
 
         compose.onNodeWithText("identifies you to anyone who sees their screen", substring = true).assertIsDisplayed()
-        compose.onNode(hasSetTextAction() and hasText("Sample")).performTextReplacement("Us")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Us")
         assertEquals(emptyList<String>(), events)
         compose.onNodeWithText("Save").performClick()
 

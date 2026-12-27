@@ -3,7 +3,8 @@ package org.foggyden.pluralware.mobile.sharing
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -12,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.initializer
@@ -113,18 +113,17 @@ class SettingsRoutesTest {
         settings()
         tap("Friends")
         tap("Kit")
-        tap("Rename")
-        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Lee")
-        compose.onNodeWithText("Save").performClick()
+        tap("Remove")
+        compose.onNode(hasText("Remove") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         compose.waitForIdle()
         back()
         back()
-        assertEquals("still being written", "Kit", inner.configFlow.value.friends.single().label)
+        assertEquals("still being written", 1, inner.configFlow.value.friends.size)
 
         writing.complete(Unit)
         compose.waitForIdle()
 
-        assertEquals("Lee", inner.configFlow.value.friends.single().label)
+        assertEquals(emptyList<Friend>(), inner.configFlow.value.friends)
     }
 
     @Test

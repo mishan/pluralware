@@ -20,6 +20,7 @@ import org.foggyden.pluralware.mobile.ui.LocalClock
 import org.foggyden.pluralware.mobile.ui.components.SettingsGroup
 import org.foggyden.pluralware.mobile.ui.components.SettingsPage
 import org.foggyden.pluralware.mobile.ui.components.SettingsRow
+import org.foggyden.pluralware.mobile.ui.components.TextDialog
 import org.foggyden.pluralware.mobile.ui.components.WideOutlinedButton
 import org.foggyden.pluralware.shared.notify.Friend
 import org.foggyden.pluralware.shared.notify.LastSent
@@ -126,21 +127,15 @@ internal fun FriendContent(
     }
 
     if (renaming) {
-        var name by rememberSaveable { mutableStateOf(friend.label) }
-        AlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text("Rename") },
-            text = { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        renaming = false
-                        actions.rename(name)
-                    },
-                    enabled = name.isNotBlank(),
-                ) { Text("Save") }
+        TextDialog(
+            "Rename",
+            initial = friend.label,
+            canBeBlank = false,
+            onSave = {
+                renaming = false
+                actions.rename(it)
             },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+            onDismiss = { renaming = false },
         )
     }
     if (removing) {

@@ -24,6 +24,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import org.foggyden.pluralware.mobile.ui.LocalClock
+import org.foggyden.pluralware.mobile.ui.components.TextForm
 import org.foggyden.pluralware.mobile.ui.theme.PluralWareTheme
 import org.foggyden.pluralware.shared.notify.FollowCode
 import org.foggyden.pluralware.shared.notify.Friend
@@ -229,15 +230,15 @@ class SharingScreensTest {
 
     @Test
     fun `renaming won't take a blank name`() {
-        friend(Detail(alex))
-        tap("Rename")
-        val field = compose.onNode(hasSetTextAction() and hasText("Name") and hasAnyAncestor(isDialog()))
+        compose.setContent {
+            PluralWareTheme { TextForm("Rename", "Alex", { events += "rename:$it" }, {}, canBeBlank = false) }
+        }
+        val field = compose.onNode(hasSetTextAction())
 
         field.performTextReplacement(" ")
-        compose.onNodeWithText("Save", useUnmergedTree = false).assertExists()
-        compose.onNode(hasText("Save") and hasClickAction() and hasAnyAncestor(isDialog())).assertIsNotEnabled()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
         field.performTextReplacement("Lee")
-        compose.onNode(hasText("Save") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Save").performClick()
 
         assertEquals(listOf("rename:Lee"), events)
     }

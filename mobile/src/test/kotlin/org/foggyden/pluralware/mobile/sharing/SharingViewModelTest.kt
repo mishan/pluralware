@@ -309,7 +309,12 @@ class SharingViewModelTest {
     }
 
     private val follower = Friend.Private("p1", "Alex", FollowCode("Alex", "https://push.example/1", "p256dh", "auth"))
-    private val newCode = FollowCode("Al", "https://push.example/2", "p256dh2", "auth2")
+    private val newCode = FollowCode(
+        "Al",
+        "https://push.example/2",
+        p256dh = "BP79_Pv6-fj39vX08_Lx8O_u7ezr6uno5-bl5OPi4eDf3t3c29rZ2NfW1dTT0tHQz87NzMvKycjHxsXEw8LBwL8",
+        auth = "AAMGCQwPEhUYGx4hJCcqLQ",
+    )
 
     private fun withFollower() = runBlocking {
         store.set(store.configFlow.value.copy(friends = listOf(follower, Friend.Simple("s1", "Kit", "pw_kit"))))

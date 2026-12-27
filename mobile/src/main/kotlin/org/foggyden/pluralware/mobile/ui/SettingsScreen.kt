@@ -15,7 +15,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +33,7 @@ import org.foggyden.pluralware.mobile.sharing.friendsSummary
 import org.foggyden.pluralware.mobile.ui.components.SettingsGroup
 import org.foggyden.pluralware.mobile.ui.components.SettingsPage
 import org.foggyden.pluralware.mobile.ui.components.SettingsRow
+import org.foggyden.pluralware.mobile.ui.components.TextDialog
 import org.foggyden.pluralware.mobile.watch.WatchState
 import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.model.SystemInfo
@@ -249,23 +249,15 @@ private fun SharingGroup(ui: SettingsUi, actions: SettingsActions) {
     }
 
     if (editingTitle) {
-        var text by rememberSaveable { mutableStateOf(config.title) }
-        AlertDialog(
-            onDismissRequest = { editingTitle = false },
-            title = { Text("Notification title") },
-            text = {
-                Column {
-                    Text("What friends see above the text. Your system name identifies you to anyone who sees their screen.")
-                    OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true)
-                }
+        TextDialog(
+            "Notification title",
+            initial = config.title,
+            explanation = TITLE_EXPLANATION,
+            onSave = {
+                editingTitle = false
+                actions.setTitle(it)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    editingTitle = false
-                    actions.setTitle(text)
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { editingTitle = false }) { Text("Cancel") } },
+            onDismiss = { editingTitle = false },
         )
     }
 }
@@ -287,5 +279,8 @@ private fun SystemInfo.displayLabel(): String =
     name?.takeIf { it.isNotBlank() }
         ?: tag?.takeIf { it.isNotBlank() }
         ?: id
+
+internal const val TITLE_EXPLANATION =
+    "What friends see above the text. Your system name identifies you to anyone who sees their screen."
 
 private const val SOURCE = "https://github.com/mishan/pluralware"
