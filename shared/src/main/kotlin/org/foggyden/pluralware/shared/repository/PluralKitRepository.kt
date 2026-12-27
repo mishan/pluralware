@@ -305,7 +305,6 @@ class PluralKitRepository(
                     refused = true
                     throw e
                 }
-                if (e is PluralKitHttpException) writes.incrementAndGet()
                 landed(name, before) ?: throw e
             }
         }
@@ -337,10 +336,7 @@ class PluralKitRepository(
                 Deletion.Done
             } catch (e: PluralKitHttpException) {
                 // A proxy's error, for a delete that may have landed: settled by a retry.
-                if (e.statusCode >= 500) {
-                    writes.incrementAndGet()
-                    throw e
-                }
+                if (e.statusCode >= 500) throw e
                 refused = e.code != MEMBER_GONE
                 if (refused) throw e
                 if (retrying) Deletion.Done else Deletion.AlreadyGone
@@ -447,17 +443,16 @@ class PluralKitRepository(
     private inline fun <T> sent(write: () -> T): T {
         try {
             return write().also { writes.incrementAndGet() }
-        } catch (e: PluralKitHttpException) {
-            throw e
         } catch (e: Throwable) {
-            writes.incrementAndGet()
+            if (!e.isRefusal()) writes.incrementAndGet()
             throw e
         }
     }
 
     /** A 5xx may be a proxy's, for a write that landed, and a 429 says nothing of an earlier try. */
-    private fun PkResult<*>.refusedByPluralKit() = this is PkResult.Failure &&
-        error is PluralKitHttpException && error.statusCode < 500 && !error.isRateLimited
+    private fun Throwable.isRefusal() = this is PluralKitHttpException && statusCode < 500 && !isRateLimited
+
+    private fun PkResult<*>.refusedByPluralKit() = this is PkResult.Failure && error.isRefusal()
 
     private fun switchesMayHaveChanged(result: PkResult<*>) {
         if (!result.refusedByPluralKit()) _switchesChanged.update { it + 1 }

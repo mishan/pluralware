@@ -847,17 +847,20 @@ class PluralKitRepositoryWritesTest {
     @Test
     fun `a write whose response was lost may have landed, so a fetch from before it is set aside`() =
         runTest(UnconfinedTestDispatcher()) {
-            val latest = history().first()
-            val fix = listOf(members()[4].uuid)
-            val hold = CompletableDeferred<Unit>()
-            client.holdFronterFetch = hold
-            launch { repository.refreshFronters() }
+            for (lost in listOf(IOException("Connection reset"), PluralKitHttpException(502, "Bad Gateway"))) {
+                val latest = client.pk.registerSwitch(listOf(members()[5].uuid))
+                val fix = listOf(members()[4].uuid)
+                val hold = CompletableDeferred<Unit>()
+                client.holdFronterFetch = hold
+                launch { repository.refreshFronters() }
 
-            client.loseNextResponse = true
-            assertTrue(repository.setSwitchMembers(latest.uuid, fix) is PkResult.Failure)
-            hold.complete(Unit)
+                client.loseNextResponse = true
+                client.lostResponse = lost
+                assertTrue("$lost", repository.setSwitchMembers(latest.uuid, fix) is PkResult.Failure)
+                hold.complete(Unit)
 
-            assertEquals(fix, repository.currentFronters.value!!.members.map { it.uuid })
+                assertEquals("$lost", fix, repository.currentFronters.value!!.members.map { it.uuid })
+            }
         }
 
     @Test
