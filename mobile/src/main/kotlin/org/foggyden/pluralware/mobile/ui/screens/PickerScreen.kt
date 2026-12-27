@@ -77,7 +77,7 @@ fun PickerScreen(
         onToggle = vm::toggle,
         onDeselectAll = vm::deselectAll,
         onConfirm = vm::submitSelection,
-        onRetry = vm::loadMembers,
+        onRetry = vm::retry,
         onSignOut = onSignOut,
         editing = editing != null,
     )

@@ -96,10 +96,11 @@ class FollowScreensTest {
     }
 
     @Test
-    fun `following takes an invite and a name, and says when it isn't one`() {
+    fun `following takes an invite and a name, once it is one, and only once`() {
+        var valid = false
         compose.setContent {
             PluralWareTheme {
-                FollowContent("That isn't a PluralWare invite.", onBack = {}, onFollow = { invite, name -> events += "$invite/$name" })
+                FollowContent("That isn't a PluralWare invite.", onBack = {}, onFollow = { invite, name -> events += "$invite/$name"; valid })
             }
         }
         compose.onNodeWithText("That isn't a PluralWare invite.").assertIsDisplayed()
@@ -108,7 +109,9 @@ class FollowScreensTest {
         compose.onNodeWithText("Paste their invite").performTextInput("invite")
         compose.onNodeWithText("Your name, as they'll see it").performTextInput("Me")
         compose.onNodeWithText("Follow").performClick()
+        valid = true
+        repeat(3) { compose.onNodeWithText("Follow").performClick() }
 
-        assertEquals(listOf("invite/Me"), events)
+        assertEquals("one that wasn't, then one that was", listOf("invite/Me", "invite/Me"), events)
     }
 }

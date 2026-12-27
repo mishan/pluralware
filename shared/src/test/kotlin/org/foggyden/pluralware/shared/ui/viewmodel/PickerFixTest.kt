@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.foggyden.pluralware.shared.api.PluralKitClient
+import org.foggyden.pluralware.shared.api.PluralKitHttpException
 import org.foggyden.pluralware.shared.mock.MockPluralKitClient
 import org.foggyden.pluralware.shared.model.Switch
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
@@ -92,6 +93,12 @@ class PickerFixTest {
 
         assertTrue(vm.state.value.members is UiState.Error)
         assertEquals(listOf(emptyList<String>()), client.fixes)
+
+        client.failure = null
+        vm.retry()
+
+        assertEquals("retry sends it again", listOf(emptyList<String>(), emptyList()), client.fixes)
+        assertTrue(vm.state.value.confirmed)
     }
 
     @Test
@@ -116,14 +123,17 @@ class PickerFixTest {
             vm.deselectAll()
             client.failure = IOException("never reached PluralKit")
             vm.submitSelection()
+            // Refused when sent again: back to the list.
+            client.failure = PluralKitHttpException(404, "Member not found")
+            vm.retry()
+            vm.retry()
             client.failure = null
 
-            vm.loadMembers()
             original.forEach(vm::toggle)
             val done = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.doneEvents.first() }
             vm.submitSelection()
 
-            assertEquals(listOf(emptyList(), original), client.fixes)
+            assertEquals(listOf(emptyList(), emptyList(), original), client.fixes)
             assertTrue("PluralKit said it already had them", vm.state.value.confirmed)
             assertTrue(done.isCompleted)
         }

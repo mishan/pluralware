@@ -3,7 +3,10 @@ package org.foggyden.pluralware.shared.ui.viewmodel
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -176,15 +179,19 @@ class PickerViewModelTest {
     }
 
     @Test
-    fun `a second confirm while saving registers once`() = runTest {
-        val answer = kotlinx.coroutines.CompletableDeferred<Switch>()
+    fun `while saving, a second confirm registers nothing more and the selection can't change`() = runTest {
+        val answer = CompletableDeferred<Switch>()
         coEvery { client.registerSwitch(any()) } coAnswers { answer.await() }
         val vm = viewModel()
-        vm.pickSomeoneElse()
+        val other = vm.pickSomeoneElse()
 
         vm.submitSelection()
         assertTrue(vm.state.value.submitting)
         vm.submitSelection()
+        vm.toggle(m.first { it.uuid != other }.uuid)
+        assertEquals(listOf(other), vm.state.value.selectedUuids)
+        vm.deselectAll()
+        assertEquals(listOf(other), vm.state.value.selectedUuids)
         answer.complete(PreviewData.switchOut)
 
         coVerify(exactly = 1) { client.registerSwitch(any()) }
@@ -215,7 +222,7 @@ class PickerViewModelTest {
         assertTrue(vm.state.value.members is UiState.Error)
 
         coEvery { client.getOwnMembers() } returns m
-        vm.loadMembers()
+        vm.retry()
 
         assertEquals(UiState.Content(m), vm.state.value.members)
     }
@@ -230,14 +237,102 @@ class PickerViewModelTest {
     }
 
     @Test
-    fun `without the current fronters, it opens empty and confirming asks PluralKit`() = runTest {
-        coEvery { client.getCurrentFronters() } throws java.io.IOException("offline")
-        coEvery { client.registerSwitch(any()) } returns PreviewData.switchOut
+    fun `until the current fronters load, nobody can be picked and nothing is registered`() = runTest {
+        val answer = CompletableDeferred<Switch>()
+        coEvery { client.getCurrentFronters() } coAnswers { answer.await() }
+        val vm = viewModel()
+        // A member edited meanwhile, on the other device say, loads the list again.
+        for (reload in listOf<suspend () -> Unit>({}, { repository.forgetMembers() })) {
+            reload()
+
+            assertEquals(UiState.Loading, vm.state.value.members)
+            vm.submitSelection()
+            coVerify(exactly = 0) { client.registerSwitch(any()) }
+            assertFalse(vm.state.value.confirmed)
+        }
+
+        answer.complete(PreviewData.currentSwitch)
+
+        assertEquals(UiState.Content(m), vm.state.value.members)
+        assertEquals(PreviewData.currentSwitch.members.map { it.uuid }, vm.state.value.selectedUuids)
+    }
+
+    @Test
+    fun `current fronters that won't load show an error, and retry recovers`() = runTest {
+        coEvery { client.getCurrentFronters() } throws IOException("offline")
         val vm = viewModel()
 
-        assertTrue(vm.state.value.selectedUuids.isEmpty())
+        assertTrue(vm.state.value.members is UiState.Error)
+        vm.submitSelection()
+        coVerify(exactly = 0) { client.registerSwitch(any()) }
+        assertFalse(vm.state.value.confirmed)
+
+        coEvery { client.getCurrentFronters() } returns PreviewData.currentSwitch
+        vm.retry()
+
+        assertEquals(UiState.Content(m), vm.state.value.members)
+        assertEquals(PreviewData.currentSwitch.members.map { it.uuid }, vm.state.value.selectedUuids)
+    }
+
+    @Test
+    fun `retry after a failed switch sends it again, showing the list while it does`() = runTest {
+        val failures = listOf(
+            IOException("offline"),
+            PluralKitHttpException(500, "Oops"),
+            PluralKitHttpException(429, "Slow down"),
+        )
+        for (failure in failures) {
+            coEvery { client.getOwnMembers() } returns m
+            val vm = viewModel()
+            val other = vm.pickSomeoneElse()
+            coEvery { client.registerSwitch(any()) } throws failure
+            vm.submitSelection()
+            assertTrue("$failure", vm.state.value.members is UiState.Error)
+            val registered = Switch("new", Instant.now(), m.filter { it.uuid == other })
+            val answer = CompletableDeferred<Switch>()
+            coEvery { client.registerSwitch(listOf(other)) } coAnswers { answer.await() }
+
+            coEvery { client.getOwnMembers() } coAnswers { awaitCancellation() }
+
+            vm.retry()
+            vm.retry()
+
+            assertTrue("$failure", vm.state.value.submitting)
+            assertEquals("$failure", UiState.Content(m), vm.state.value.members)
+            answer.complete(registered)
+            assertEquals("$failure", registered, repository.currentFronters.value)
+            assertTrue("$failure", vm.state.value.confirmed)
+        }
+    }
+
+    @Test
+    fun `a failed switch keeps saying so when members change elsewhere`() = runTest {
+        val vm = viewModel()
+        vm.pickSomeoneElse()
+        coEvery { client.registerSwitch(any()) } throws IOException("offline")
+        vm.submitSelection()
+        val failed = vm.state.value
+        assertTrue(failed.members is UiState.Error)
+
+        repository.forgetMembers()
+        assertEquals(failed, vm.state.value)
+
+        coEvery { client.getOwnMembers() } throws PluralKitHttpException(500, "Oops")
+        repository.forgetMembers()
+        assertEquals(failed, vm.state.value)
+    }
+
+    @Test
+    fun `retry after a switch PluralKit refused goes back to the list, since sending it again can't help`() = runTest {
+        val vm = viewModel()
+        val other = vm.pickSomeoneElse()
+        coEvery { client.registerSwitch(any()) } throws PluralKitHttpException(404, "Member not found")
         vm.submitSelection()
 
-        coVerify(exactly = 1) { client.registerSwitch(emptyList()) }
+        vm.retry()
+
+        coVerify(exactly = 1) { client.registerSwitch(any()) }
+        assertEquals(UiState.Content(m), vm.state.value.members)
+        assertEquals(listOf(other), vm.state.value.selectedUuids)
     }
 }

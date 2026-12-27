@@ -3,6 +3,8 @@ package org.foggyden.pluralware.shared.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +44,9 @@ class PickerViewModel(
     // null once a save that may have landed leaves that unknown.
     private var unchangedFrom: List<String>? = editing?.memberUuids
 
+    // The list to show while a failed save is sent again; null when there's none worth sending again.
+    private var resendFrom: UiState<List<Member>>? = null
+
     // Only the newest member list may show: an older one may lack members added since.
     private var memberFetches = 0
 
@@ -51,29 +56,52 @@ class PickerViewModel(
 
     init {
         loadMembers()
-        if (editing == null) loadInitialSelection()
         // A member edited while the picker is open (on the other device, say):
         // show them as they are now, keeping the list and the selection.
         repository.membersChanged.drop(1).onEach { fetchMembers() }.launchIn(viewModelScope)
     }
 
-    fun loadMembers() {
+    private fun loadMembers() {
         _state.update { it.copy(members = UiState.Loading) }
         viewModelScope.launch { fetchMembers() }
     }
 
-    private suspend fun fetchMembers() {
+    /** After an error: sends a failed save again, or loads the list if that's what failed. */
+    fun retry() {
+        if (_state.value.submitting) return
+        val list = resendFrom ?: return loadMembers()
+        _state.update { it.copy(members = list) }
+        send(_state.value.selectedUuids)
+    }
+
+    /**
+     * Fetches the members and, until they're known, the current fronters: the list shows only with
+     * the fronters already picked, or a tap would replace them rather than add to them.
+     */
+    private suspend fun fetchMembers() = coroutineScope {
         val fetch = ++memberFetches
+        val fronters = if (_state.value.seeded) null else async { repository.refreshFronters() }
         // force=true on every picker open: this screen is the user's
         // chance to react to members they just added in PluralKit, so a
         // cached list defeats the purpose of opening it.
         val r = repository.refreshMembers(force = true)
-        if (fetch != memberFetches) return
-        when (r) {
-            is PkResult.Success -> showMembers(r.value)
+        val front = fronters?.await()
+        // A failed save stays on screen until it's retried.
+        if (fetch != memberFetches || resendFrom != null) return@coroutineScope
+        when {
             // A list already showing stays; with none, the error offers a retry.
-            is PkResult.Failure -> if (_state.value.members !is UiState.Content) {
+            r is PkResult.Failure -> if (_state.value.members !is UiState.Content) {
                 _state.update { it.copy(members = r.toUiError("Couldn't load members")) }
+            }
+            front is PkResult.Failure ->
+                _state.update { it.copy(members = front.toUiError("Couldn't load who's fronting")) }
+            r is PkResult.Success -> {
+                if (front is PkResult.Success) {
+                    // In PluralKit's order: index 0 is the existing proxy fronter.
+                    val fronting = front.value?.members?.map { it.uuid }.orEmpty()
+                    _state.update { it.copy(selectedUuids = fronting, seeded = true) }
+                }
+                showMembers(r.value)
             }
         }
     }
@@ -87,36 +115,13 @@ class PickerViewModel(
     }
 
     /**
-     * Fetch the current fronters once and apply them as the initial selection,
-     * so the picker opens with today's fronters already ticked.
-     *
-     * If the fetch fails we leave [PickerState.seeded] = false; submit() will
-     * then fall back to hitting the API instead of short-circuiting on a stale
-     * comparison.
-     */
-    private fun loadInitialSelection() {
-        viewModelScope.launch {
-            val result = repository.refreshFronters()
-            if (result !is PkResult.Success) return@launch
-            // Preserve PluralKit's order — index 0 is the existing proxy fronter.
-            val fronterUuids = result.value?.members?.map { it.uuid }.orEmpty()
-            _state.update { current ->
-                if (current.seeded) return@update current
-                // Don't clobber user toggles that landed before the fetch did, and leave out
-                // fronters the member list shown no longer has (deleted meanwhile).
-                val known = (current.members as? UiState.Content)?.value?.mapTo(HashSet()) { it.uuid }
-                val selection = current.selectedUuids.ifEmpty { fronterUuids.filter { known == null || it in known } }
-                current.copy(selectedUuids = selection, seeded = true)
-            }
-        }
-    }
-
-    /**
      * Toggle a member in/out of the selection. Adding appends to the end so the
      * first member tapped stays the primary (proxy) fronter; removing preserves
      * the order of the remaining members.
      */
     fun toggle(memberUuid: String) {
+        // What's being saved is what a retry would send.
+        if (_state.value.submitting) return
         _state.update { current ->
             val next = if (memberUuid in current.selectedUuids) {
                 current.selectedUuids - memberUuid
@@ -128,13 +133,14 @@ class PickerViewModel(
     }
 
     fun deselectAll() {
+        if (_state.value.submitting) return
         _state.update { it.copy(selectedUuids = emptyList()) }
     }
 
     fun submitSelection() = submit(_state.value.selectedUuids)
 
     private fun submit(uuids: List<String>) {
-        if (_state.value.submitting) return
+        if (_state.value.submitting || !_state.value.seeded) return
         val currentFronterUuids = if (editing != null) {
             unchangedFrom
         } else {
@@ -144,8 +150,7 @@ class PickerViewModel(
         // fronters. Treat the user's intent as already satisfied and just flash the
         // confirmation. The comparison is order-sensitive: re-ordering the same
         // members (e.g. to change the proxy fronter) is a real change, not a no-op.
-        // Gated on `seeded` so we don't short-circuit on a stale current-fronters value.
-        if (_state.value.seeded && uuids == currentFronterUuids) {
+        if (uuids == currentFronterUuids) {
             viewModelScope.launch {
                 _state.update { it.copy(confirmed = true) }
                 delay(confirmationLingerMillis)
@@ -153,6 +158,11 @@ class PickerViewModel(
             }
             return
         }
+        send(uuids)
+    }
+
+    private fun send(uuids: List<String>) {
+        resendFrom = null
         _state.update { it.copy(submitting = true) }
         viewModelScope.launch {
             val r = if (editing != null) repository.setSwitchMembers(editing.switchUuid, uuids) else repository.registerSwitch(uuids)
@@ -167,7 +177,12 @@ class PickerViewModel(
                     _doneEvents.emit(Unit)
                 }
                 r is PkResult.Failure -> {
-                    if (r.error !is PluralKitHttpException) unchangedFrom = null
+                    val http = r.error as? PluralKitHttpException
+                    // Sending what PluralKit refused again can't help: back to the list to change it.
+                    if (http == null || http.isRateLimited || http.statusCode >= 500) {
+                        resendFrom = _state.value.members
+                        unchangedFrom = null
+                    }
                     _state.update {
                         it.copy(
                             submitting = false,
