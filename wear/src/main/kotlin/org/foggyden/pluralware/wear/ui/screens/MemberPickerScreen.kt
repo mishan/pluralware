@@ -55,7 +55,7 @@ fun MemberPickerScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         when (val members = state.members) {
             UiState.Loading -> LoadingScreen()
-            is UiState.Error -> ErrorScreen(members, onRetry = vm::loadMembers, onSignOut = onSignOut)
+            is UiState.Error -> ErrorScreen(members, onRetry = vm::retry, onSignOut = onSignOut)
             is UiState.Content -> PickerContent(
                 state = state,
                 onToggle = vm::toggle,

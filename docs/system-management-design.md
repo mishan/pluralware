@@ -195,8 +195,8 @@ When an edit changes who's fronting now, the phone tells friends with the correc
 different check that the retry is just repeating a success:
 
 - A member PATCH sets the same values again.
-- A repeated members change gets 40004 ("already those members"): success, but only for a retry
-  of a change whose response was lost. On a first try, 40004 stays a failure.
+- A repeated members change or new switch gets 40004 ("already those members"): success, but only
+  for a retry of one whose response was lost. On a first try, 40004 stays a failure.
 - A repeated delete gets PluralKit's switch-not-found (20007/20008): success. On a first try it
   means the switch was deleted elsewhere, and the result says so. Any other 404 is a failure.
 - A move first fetches recent switches to check its neighbors, and a switch already at the new
