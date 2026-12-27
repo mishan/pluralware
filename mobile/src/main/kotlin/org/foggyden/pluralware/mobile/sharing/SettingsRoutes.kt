@@ -17,6 +17,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import org.foggyden.pluralware.mobile.Routes
+import org.foggyden.pluralware.mobile.leave
 import org.foggyden.pluralware.mobile.ui.SettingsActions
 import org.foggyden.pluralware.mobile.ui.SettingsContent
 import org.foggyden.pluralware.mobile.ui.SettingsUi
@@ -62,7 +63,7 @@ fun NavGraphBuilder.settingsRoutes(
             watchBehind = state.watchBehind,
         )
         val actions = SettingsActions(
-            back = { nav.popBackStack() },
+            back = { nav.leave(entry) },
             connect = { entry.open(nav, Routes.CONNECT) },
             setTitle = vm::setTitle,
             named = { entry.open(nav, Routes.NAMED) },
@@ -108,13 +109,13 @@ fun NavGraphBuilder.settingsRoutes(
             failures = failures,
             frontIsPrivate = state.system?.frontIsPrivate == true,
             readOnly = !connected,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             onAdd = { entry.open(nav, Routes.ADD_FRIEND) },
             onCode = { entry.open(nav, Routes.FOLLOW_CODE) },
             onOpen = { entry.open(nav, Routes.friend(it)) },
         )
     }
-    composable(Routes.RELAY) {
+    composable(Routes.RELAY) { entry ->
         val vm = sharing()
         val state by vm.state.collectAsState()
         val config by vm.config.collectAsState()
@@ -128,7 +129,7 @@ fun NavGraphBuilder.settingsRoutes(
             removeFailed = state.relayRemoveFailed,
             orphans = orphans,
             actions = RelayActions(
-                back = { nav.popBackStack() },
+                back = { nav.leave(entry) },
                 save = vm::saveRelay,
                 signingToken = vm::setSigningToken,
                 enable = vm::setRelayEnabled,
@@ -143,7 +144,7 @@ fun NavGraphBuilder.settingsRoutes(
     }
     if (!connected) return
 
-    composable(Routes.NAMED) {
+    composable(Routes.NAMED) { entry ->
         val vm = sharing()
         val state by vm.state.collectAsState()
         val config by vm.config.collectAsState()
@@ -152,7 +153,7 @@ fun NavGraphBuilder.settingsRoutes(
             loadError = state.loadError,
             members = state.members,
             shared = config.sharedMemberUuids,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             onToggle = vm::toggleMember,
             onRetry = vm::load,
         )
@@ -177,7 +178,7 @@ fun NavGraphBuilder.settingsRoutes(
             discordError = state.discordError,
             discordTesting = state.discordTesting,
             actions = AddFriendActions(
-                back = { nav.popBackStack() },
+                back = { nav.leave(entry) },
                 invite = vm::invite,
                 shareInvite = { link ->
                     shareText(
@@ -195,15 +196,18 @@ fun NavGraphBuilder.settingsRoutes(
             ),
         )
     }
-    composable(Routes.FOLLOW_CODE) {
+    composable(Routes.FOLLOW_CODE) { entry ->
         val vm = sharing()
         OnFirstOpen { vm.forgetFormState() }
         val state by vm.state.collectAsState()
         FollowCodeContent(
             error = state.followCodeError,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             onAdd = { code, label ->
-                if (vm.addFollowCode(code, label)) nav.popBackStack(Routes.FRIENDS, inclusive = false)
+                // Not from a screen already on its way out: a second tap would add them twice.
+                if (nav.currentBackStackEntry == entry && vm.addFollowCode(code, label)) {
+                    nav.popBackStack(Routes.FRIENDS, inclusive = false)
+                }
             },
         )
     }
@@ -222,7 +226,7 @@ fun NavGraphBuilder.settingsRoutes(
         val friend = config.friends.firstOrNull { it.id == id }
         if (friend == null) {
             // Removed, or given a new id along with a new follow code.
-            LaunchedEffect(Unit) { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
+            LaunchedEffect(Unit) { nav.leave(entry) }
             return@composable
         }
         FriendContent(
@@ -235,7 +239,7 @@ fun NavGraphBuilder.settingsRoutes(
             testResult = state.testResults[id],
             codeError = state.followCodeError,
             actions = FriendActions(
-                back = { nav.popBackStack() },
+                back = { nav.leave(entry) },
                 test = { vm.sendTest(id) },
                 newCode = { vm.replaceFollowCode(id, it) },
                 rename = { vm.rename(id, it) },
@@ -243,12 +247,12 @@ fun NavGraphBuilder.settingsRoutes(
             ),
         )
     }
-    composable(Routes.NTFY) {
+    composable(Routes.NTFY) { entry ->
         val vm = sharing()
         OnFirstOpen { vm.forgetFormState() }
         val state by vm.state.collectAsState()
         val config by vm.config.collectAsState()
-        NtfyContent(config.ntfy, state.ntfyError, onBack = { nav.popBackStack() }, onSave = vm::setNtfyServer)
+        NtfyContent(config.ntfy, state.ntfyError, onBack = { nav.leave(entry) }, onSave = vm::setNtfyServer)
     }
 }
 

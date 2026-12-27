@@ -40,15 +40,26 @@ class FollowingStoreTest {
     }
 
     @Test
-    fun `the same switch told twice is kept once, whatever came between`() = runBlocking {
+    fun `the same switch told twice changes nothing, whatever came between`() = runBlocking {
+        val told = listOf(
+            event("Alex is fronting", 10, 1),
+            // A fix of who was in that switch has the same time.
+            event("Correction: Alex and Bea are fronting", 10, 2),
+            event("Correction: Cam is fronting", 9, 3),
+            event("Bea is fronting", 11, 4),
+            // Another switch to the same member isn't a repeat.
+            event("Alex is fronting", 12, 5),
+        )
         following("a")
-        store.received("a", event("Alex is fronting", 10, 1))
-        store.received("a", event("Bea is fronting", 11, 2))
-        store.received("a", event("Alex is fronting", 10, 3))
-        // Another switch to the same member isn't a repeat.
-        store.received("a", event("Alex is fronting", 12, 4))
-
-        assertEquals(listOf("Alex is fronting", "Bea is fronting", "Alex is fronting"), texts("a"))
+        for ((i, new) in told.withIndex()) {
+            assertEquals("news: $new", true, store.received("a", new))
+            val before = store.follows.value to texts("a")
+            for (repeat in told.take(i + 1)) {
+                assertEquals("not news: $repeat", false, store.received("a", repeat.copy(receivedAt = 99)))
+                assertEquals("$repeat again, after $new", before, store.follows.value to texts("a"))
+            }
+        }
+        assertEquals(told.reversed().map { it.text }, texts("a"))
     }
 
     @Test

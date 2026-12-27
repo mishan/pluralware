@@ -106,7 +106,7 @@ internal fun openApp(context: Context): Intent =
 internal fun FronterWidgetContent(display: FronterDisplay, clock: Clock, size: DpSize) {
     val context = LocalContext.current
     val wide = size.width >= FronterWidget.WIDE
-    // Signed out, the whole widget leads to Connect.
+    // Signed out, the whole widget leads to Home, which offers to connect.
     val switchButton = wide && display != PHONE_WORDING.setup
     val title = display.title.takeIf { it != FronterFormatter.TITLE }
     val since = display.since?.let { since(it, clock) }

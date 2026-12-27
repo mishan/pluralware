@@ -65,15 +65,14 @@ data class Follow(
     fun unregistered(): Follow = copy(stopped = true, followCode = null, codeChanged = lastText != null)
 
     /**
-     * With [event] as its latest, unless that's a late delivery of an older
-     * switch. A correction may well be older: deleting the latest switch goes
-     * back to the one before.
+     * Whether [event] is a late delivery of a switch older than the one shown.
+     * A correction may well be older: deleting the latest switch goes back to
+     * the one before.
      */
-    internal fun receiving(event: FollowEvent): Follow {
-        val shown = lastSwitchedAt?.let(::instantOrNull)
-        val at = instantOrNull(event.switchedAt)
-        val late = shown != null && at != null && at < shown && !SwitchAnnouncement.isCorrection(event.text)
-        return if (late) this else copy(lastText = event.text, lastSwitchedAt = event.switchedAt)
+    internal fun isAhead(event: FollowEvent): Boolean {
+        val shown = lastSwitchedAt?.let(::instantOrNull) ?: return false
+        val at = event.switchedAtInstant ?: return false
+        return at < shown && !SwitchAnnouncement.isCorrection(event.text)
     }
 }
 
@@ -104,8 +103,11 @@ interface FollowingStore {
     suspend fun upsert(follow: Follow)
     suspend fun update(instance: String, transform: (Follow) -> Follow)
 
-    /** Keeps [event] in the system's history, and shows it as its latest. */
-    suspend fun received(instance: String, event: FollowEvent)
+    /**
+     * Keeps [event] in the system's history, and shows it as its latest unless
+     * something newer is. Whether it's now the latest, and so worth telling.
+     */
+    suspend fun received(instance: String, event: FollowEvent): Boolean
 
     /** Forgets the follow and its history. */
     suspend fun remove(instance: String)
@@ -126,29 +128,33 @@ class EncryptedFollowingStore(private val prefs: SharedPreferences) : FollowingS
 
     override suspend fun update(instance: String, transform: (Follow) -> Follow) = write { it.updating(instance, transform) }
 
-    override suspend fun received(instance: String, event: FollowEvent) = write(
-        history = {
-            val kept = readHistory(instance)
-            // A retry, or the relay and an app both sending.
-            val known = kept.any { it.switchedAt == event.switchedAt && it.text == event.text }
-            if (!known && _follows.value.any { it.instance == instance }) {
+    override suspend fun received(instance: String, event: FollowEvent): Boolean {
+        var latest = false
+        write { list ->
+            list.updating(instance) { follow ->
+                val kept = readHistory(instance)
+                // A retry, or the relay and an app both sending: told already, and maybe overtaken since.
+                if (kept.any { it.switchedAt == event.switchedAt && it.text == event.text }) return@updating follow
                 putString(historyKey(instance), json.encodeToString(historySerializer, (listOf(event) + kept).take(MAX_HISTORY)))
+                latest = !follow.isAhead(event)
+                if (latest) follow.copy(lastText = event.text, lastSwitchedAt = event.switchedAt) else follow
             }
-        },
-    ) { it.updating(instance) { follow -> follow.receiving(event) } }
+        }
+        return latest
+    }
 
-    override suspend fun remove(instance: String) =
-        write(history = { remove(historyKey(instance)) }) { list -> list.filterNot { it.instance == instance } }
+    override suspend fun remove(instance: String) = write { list ->
+        remove(historyKey(instance))
+        list.filterNot { it.instance == instance }
+    }
 
     // commit(), not apply(): already on IO, and the push service's process may
     // end as soon as its callback returns.
-    private suspend fun write(
-        history: SharedPreferences.Editor.() -> Unit = {},
-        change: (List<Follow>) -> List<Follow>,
-    ) = withContext(Dispatchers.IO) {
+    private suspend fun write(change: SharedPreferences.Editor.(List<Follow>) -> List<Follow>) = withContext(Dispatchers.IO) {
         mutex.withLock {
-            val next = change(_follows.value)
-            prefs.edit().putString(KEY_FOLLOWS, json.encodeToString(serializer, next)).apply(history).commit()
+            val edit = prefs.edit()
+            val next = edit.change(_follows.value)
+            edit.putString(KEY_FOLLOWS, json.encodeToString(serializer, next)).commit()
             _follows.value = next
             historyWrites.update { it + 1 }
         }

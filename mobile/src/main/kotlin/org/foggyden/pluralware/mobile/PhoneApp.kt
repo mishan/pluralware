@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -191,6 +192,11 @@ fun PhoneApp(graph: AppGraph, requestedRoute: String?, onRequestHandled: () -> U
     }
 }
 
+/** Back from [entry], if it's still the screen showing: a second tap as it fades away would close Home too. */
+internal fun NavHostController.leave(entry: NavBackStackEntry) {
+    if (currentBackStackEntry == entry) popBackStack()
+}
+
 private fun NavGraphBuilder.homeRoutes(
     graph: AppGraph,
     session: Session?,
@@ -222,17 +228,17 @@ private fun NavGraphBuilder.homeRoutes(
         )
     }
     if (session == null) {
-        composable(Routes.CONNECT) {
+        composable(Routes.CONNECT) { entry ->
             ConnectScreen(
                 viewModel = viewModel(factory = ConnectViewModel.Factory(graph)),
-                onBack = { nav.popBackStack() },
+                onBack = { nav.leave(entry) },
             )
         }
     }
     composable(Routes.FOLLOW) { entry ->
         FollowScreen(
             viewModel = following,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             onFollowed = { instance ->
                 if (nav.currentBackStackEntry == entry) {
                     nav.navigate(Routes.followed(instance)) { popUpTo(Routes.HOME) }
@@ -241,12 +247,11 @@ private fun NavGraphBuilder.homeRoutes(
         )
     }
     composable(Routes.FOLLOWED) { entry ->
-        FollowedScreen(
-            viewModel = following,
-            instance = entry.arguments?.getString("instance").orEmpty(),
-            onBack = { nav.popBackStack() },
-            onGone = { if (nav.currentBackStackEntry == entry) nav.popBackStack() },
-        )
+        val instance = entry.arguments?.getString("instance").orEmpty()
+        // Another system's notification reuses this entry.
+        key(instance) {
+            FollowedScreen(following, instance, onBack = { nav.leave(entry) }, onGone = { nav.leave(entry) })
+        }
     }
 }
 
@@ -254,10 +259,10 @@ private fun NavGraphBuilder.sessionRoutes(graph: AppGraph, session: Session, nav
     val repository = session.repository
     // Offered when PluralKit rejects the token; keeps sharing for reconnecting.
     val signOut = graph.account::signOutRejected
-    composable(Routes.PICK) {
+    composable(Routes.PICK) { entry ->
         PickerScreen(
             repository = repository,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             onDone = { nav.popBackStack(Routes.HOME, inclusive = false) },
             onSignOut = signOut,
         )
@@ -265,7 +270,7 @@ private fun NavGraphBuilder.sessionRoutes(graph: AppGraph, session: Session, nav
     composable(Routes.HISTORY) { entry ->
         HistoryScreen(
             repository = repository,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             // Only while it's the screen showing, as for Members.
             onChangeMembers = {
                 if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.fixMembers(it))
@@ -286,7 +291,7 @@ private fun NavGraphBuilder.sessionRoutes(graph: AppGraph, session: Session, nav
     composable(Routes.MEMBERS) { entry ->
         MembersScreen(
             repository = repository,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             // Only while it's the screen showing: a quick second tap would open a second editor.
             onOpenMember = {
                 if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.editMember(it))

@@ -6,6 +6,8 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -123,6 +125,19 @@ class SettingsRoutesTest {
         compose.waitForIdle()
 
         assertEquals("Lee", inner.configFlow.value.friends.single().label)
+    }
+
+    @Test
+    fun `a second tap on Back as a screen fades closes only that screen`() {
+        settings()
+        tap("Friends")
+        compose.mainClock.autoAdvance = false
+
+        repeat(2) { compose.onAllNodesWithContentDescription("Back").onLast().performClick() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Your system").assertIsDisplayed()
     }
 
     @Test
