@@ -71,6 +71,19 @@ class FronterSourceTest {
     }
 
     @Test
+    fun `the display names every fronter, fetched, cached or last known`() = runTest {
+        val names = PreviewData.currentSwitch.members.map { it.displayLabel }
+        coEvery { client.getCurrentFronters() } returns PreviewData.currentSwitch
+        val fetched = source.current()
+        val cached = source.current()
+        now += FronterSource.FRESH_FOR_MILLIS
+        coEvery { client.getCurrentFronters() } throws IOException("offline")
+        val lastKnown = source.current()
+
+        assertEquals(listOf(names, names, names), listOf(fetched.names, cached.names, lastKnown.names))
+    }
+
+    @Test
     fun `a fresh cached line is answered without fetching`() = runTest {
         cache.set(cachedAlex)
         now += FronterSource.FRESH_FOR_MILLIS - 1

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Switch button's circle: 32 dp drawn inside its 48 dp touch target. Tinted by the widget. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="8dp">
+  <shape android:shape="oval">
+    <solid android:color="@android:color/white" />
+  </shape>
+</inset>

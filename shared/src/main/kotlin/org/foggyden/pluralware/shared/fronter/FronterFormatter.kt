@@ -37,6 +37,9 @@ object FronterFormatter {
         else -> "Current fronter: " + joinNames(switch.members, capped = false)
     }
 
+    /** Every fronter's name, in order; none for no switches or a switch-out. */
+    fun names(switch: Switch?): List<String> = switch?.members.orEmpty().map { it.displayLabel }
+
     private fun joinNames(members: List<Member>, capped: Boolean): String {
         val labels = members.map { it.displayLabel }
         if (!capped || labels.size <= MAX_NAMES) return labels.joinToString(", ")
