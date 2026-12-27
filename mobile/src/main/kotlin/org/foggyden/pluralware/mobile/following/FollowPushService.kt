@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import org.foggyden.pluralware.shared.notify.EncryptedFollowingStore
 import org.foggyden.pluralware.shared.notify.FollowCode
 import org.foggyden.pluralware.shared.notify.FollowEvent
+import org.foggyden.pluralware.shared.notify.FollowingStore
 import org.foggyden.pluralware.shared.notify.SwitchPayload
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
@@ -20,9 +21,9 @@ import org.unifiedpush.android.connector.data.PushMessage
  * encrypted-prefs write and a notification — so they block rather than
  * outlive the service.
  */
-class FollowPushService : PushService() {
+open class FollowPushService : PushService() {
 
-    private val store by lazy { EncryptedFollowingStore.get(applicationContext) }
+    internal open val store: FollowingStore by lazy { EncryptedFollowingStore.get(applicationContext) }
 
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) = runBlocking(Dispatchers.IO) {
         val keys = endpoint.pubKeySet
@@ -51,9 +52,8 @@ class FollowPushService : PushService() {
         // could come from anyone who learned the endpoint.
         if (!message.decrypted) return@runBlocking
         val payload = SwitchPayload.fromBytes(message.content) ?: return@runBlocking
-        if (store.follows.value.none { it.instance == instance }) return@runBlocking
-        store.received(instance, FollowEvent(payload.text, payload.switchedAt, System.currentTimeMillis()))
-        FollowNotifications.show(applicationContext, instance, payload)
+        val latest = store.received(instance, FollowEvent(payload.text, payload.switchedAt, System.currentTimeMillis()))
+        if (latest) FollowNotifications.show(applicationContext, instance, payload)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) = runBlocking(Dispatchers.IO) {

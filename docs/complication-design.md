@@ -258,7 +258,7 @@ complication and tile are.
   The button's circle is 32 dp, drawn inside that target with the same 8 dp inset as the
   widget's padding, so the top line is only as tall as the circle; the rest of the target reaches
   into the padding and a little over the first row of names. Signed out there's no button, and
-  the whole widget leads to Connect. Tapping the rest opens the home screen. Member colors
+  the whole widget leads to Home, which offers to connect. Tapping the rest opens the home screen. Member colors
   aren't in the cache and stay out of v1.
 - **As many fronters as fit.** The display carries every fronter's name (`names`, cached with
   the line), and the widget lays them out itself rather than show the watch's "Fronting: A, B +N".

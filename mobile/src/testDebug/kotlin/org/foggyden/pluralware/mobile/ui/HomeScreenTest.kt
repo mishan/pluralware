@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -155,7 +156,6 @@ class HomeScreenTest {
 
     @Test
     fun `without an account, connecting is offered, can be put away and got back`() {
-        val prompt = ConnectPrompt(RuntimeEnvironment.getApplication().getSharedPreferences("home", Context.MODE_PRIVATE))
         home(YourSystem.NotConnected(dismissed = false))
         compose.onNodeWithText("Connect").performClick()
         compose.onNodeWithText("Not now").performClick()
@@ -168,25 +168,44 @@ class HomeScreenTest {
         compose.onNodeWithContentDescription("Settings").assertDoesNotExist()
 
         assertEquals(listOf("connect", "dismiss:true", "dismiss:false", "follow"), events)
+    }
 
-        assertEquals(false, prompt.dismissed.value)
-        prompt.setDismissed(true)
-        val restarted = ConnectPrompt(RuntimeEnvironment.getApplication().getSharedPreferences("home", Context.MODE_PRIVATE))
-        assertEquals("remembered", true, restarted.dismissed.value)
+    @Test
+    fun `putting the offer to connect away is remembered`() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("home", Context.MODE_PRIVATE)
+
+        ConnectPrompt(prefs).setDismissed(true)
+
+        assertEquals(true, ConnectPrompt(prefs).dismissed.value)
+    }
+
+    @Test
+    fun `a new switch scrolls Home to the top, and coming back to it doesn't`() {
+        val restoration = StateRestorationTester(compose)
+        val many = (1..12).map { live.copy(instance = "$it", system = "System $it") }
+        system = connected(FrontersState(current))
+        restoration.setContent { PluralWareTheme { HomeContent(system, many, notificationsOn = true, HomeActions()) } }
+        scrollTo("System 12")
+
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("System 12").assertIsDisplayed()
+
+        system = connected(FrontersState(current.copy(uuid = "newer")))
+        compose.onNodeWithText("Fronting now").assertIsDisplayed()
     }
 
     @Test
     fun `a follow says what's left to do, and its button does it`() {
         val new = live.copy(lastText = null, lastSwitchedAt = null)
         val cases = listOf(
-            Triple(new.copy(followCode = null), "Setting up", null),
+            Triple(new.copy(followCode = null), "Setting up", "Try again" to "again:a"),
             Triple(new, "One step left: send your follow code", "Send follow code" to "send:a"),
             Triple(live, "Wren is fronting", null),
             Triple(live.copy(codeChanged = true), "Your follow code changed", "Send new follow code" to "send:a"),
             Triple(live.copy(problem = "No push distributor found."), "No push distributor found.", "Try again" to "again:a"),
             Triple(live.unregistered(), "Stopped receiving", "Follow again" to "again:a"),
         )
-        val buttons = cases.mapNotNull { it.third?.first }
+        val buttons = cases.mapNotNull { it.third?.first }.distinct()
         home(YourSystem.NotConnected(dismissed = true))
         for ((follow, says, button) in cases) {
             follows = listOf(follow)

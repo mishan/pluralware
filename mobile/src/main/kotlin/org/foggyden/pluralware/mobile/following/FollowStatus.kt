@@ -68,10 +68,11 @@ internal fun FollowStatus(follow: Follow, onSendCode: () -> Unit, onRetry: () ->
         }
         when (step) {
             FollowStep.Stopped -> FilledTonalButton(onClick = onRetry) { Text("Follow again") }
-            FollowStep.Failed -> FilledTonalButton(onClick = onRetry) { Text("Try again") }
+            // Registering too: the push app may never answer.
+            FollowStep.Failed, FollowStep.Registering -> FilledTonalButton(onClick = onRetry) { Text("Try again") }
             FollowStep.CodeChanged -> FilledTonalButton(onClick = onSendCode) { Text("Send new follow code") }
             FollowStep.SendCode -> Button(onClick = onSendCode, modifier = Modifier.fillMaxWidth()) { Text("Send follow code") }
-            FollowStep.Registering, FollowStep.Live -> {}
+            FollowStep.Live -> {}
         }
     }
 }

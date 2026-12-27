@@ -89,7 +89,8 @@ object FollowNotifications {
         Intent(context, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_FOLLOWED)
             .putExtra(MainActivity.EXTRA_INSTANCE, instance)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            // SINGLE_TOP: an app already open goes there, rather than starting over and losing what was being typed.
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

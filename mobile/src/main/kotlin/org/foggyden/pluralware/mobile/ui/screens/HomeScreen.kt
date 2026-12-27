@@ -43,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +51,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -197,8 +201,14 @@ internal fun HomeContent(system: YourSystem, follows: List<Follow>, notification
         },
     ) { padding ->
         val listState = rememberLazyListState()
-        // After a new switch, here or anywhere else, start from the top.
-        front?.switch?.let { LaunchedEffect(it.uuid) { listState.animateScrollToItem(0) } }
+        // After a new switch, here or anywhere else, start from the top; not on coming back to Home.
+        var scrolledFor by rememberSaveable { mutableStateOf<String?>(null) }
+        front?.switch?.uuid?.let { uuid ->
+            LaunchedEffect(uuid) {
+                if (scrolledFor != null && scrolledFor != uuid) listState.animateScrollToItem(0)
+                scrolledFor = uuid
+            }
+        }
         Refreshable(front?.refreshing, actions.refresh, Modifier.padding(padding)) {
             LazyColumn(
                 state = listState,
@@ -353,7 +363,13 @@ private fun Fronter(member: Member, streak: FronterStreak?) {
 @Composable
 private fun ConnectCard(dismissed: Boolean, actions: HomeActions) {
     if (dismissed) {
-        OutlinedHomeCard(onClick = { actions.dismissConnect(false) }) {
+        OutlinedHomeCard(
+            onClick = { actions.dismissConnect(false) },
+            modifier = Modifier.semantics {
+                role = Role.Button
+                stateDescription = "Collapsed"
+            },
+        ) {
             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Your system: not connected",
@@ -407,11 +423,16 @@ private fun FollowCard(follow: Follow, actions: HomeActions) {
 
 /** Quieter than [HomeCard], unless it [needsYou]: for what isn't about your own system. */
 @Composable
-private fun OutlinedHomeCard(onClick: () -> Unit, needsYou: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+private fun OutlinedHomeCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    needsYou: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = CARD_SHAPE,
         colors = CardDefaults.cardColors(if (needsYou) colors.surfaceContainerHigh else colors.surfaceContainerLow),
         border = if (needsYou) null else BorderStroke(1.dp, colors.outlineVariant),
