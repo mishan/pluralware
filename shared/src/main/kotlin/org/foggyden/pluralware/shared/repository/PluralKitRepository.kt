@@ -169,11 +169,27 @@ class PluralKitRepository(
     suspend fun recentSwitches(limit: Int = 10): PkResult<List<Switch>> =
         runCatchingPk { client.getRecentSwitches(limit) }
 
-    /** Registers a switch and updates [currentFronters] on success. */
-    suspend fun registerSwitch(memberUuids: List<String>): PkResult<Switch> =
-        runCatchingPk {
-            sent { client.registerSwitch(memberUuids) }.also(::setFronters)
-        }.also { if (it is PkResult.Success) onSwitchRegistered(it.value) }
+    /**
+     * Registers a switch and updates [currentFronters] on success. Safe to
+     * retry when its response was lost: if PluralKit already has that front,
+     * the first try landed, and it's told to friends now. (Or the other device
+     * has made the same switch since, and friends hear of it twice.)
+     */
+    suspend fun registerSwitch(memberUuids: List<String>): PkResult<Switch> {
+        val retrying = unsettledSwitch == memberUuids
+        unsettledSwitch = memberUuids
+        val result = runCatchingPk {
+            try {
+                sent { client.registerSwitch(memberUuids) }
+            } catch (e: PluralKitHttpException) {
+                if (e.code != SAME_MEMBERS || !retrying) throw e
+                client.getCurrentFronters()?.takeIf { front -> front.members.map { it.uuid } == memberUuids } ?: throw e
+            }.also(::setFronters)
+        }
+        if (result is PkResult.Success || result.refusedByPluralKit()) unsettledSwitch = null
+        if (result is PkResult.Success) onSwitchRegistered(result.value)
+        return result
+    }
 
     /** Convenience: switch-out (empty switch). */
     suspend fun switchOut(): PkResult<Switch> = registerSwitch(emptyList())
@@ -289,7 +305,6 @@ class PluralKitRepository(
                     refused = true
                     throw e
                 }
-                if (e is PluralKitHttpException) writes.incrementAndGet()
                 landed(name, before) ?: throw e
             }
         }
@@ -321,10 +336,7 @@ class PluralKitRepository(
                 Deletion.Done
             } catch (e: PluralKitHttpException) {
                 // A proxy's error, for a delete that may have landed: settled by a retry.
-                if (e.statusCode >= 500) {
-                    writes.incrementAndGet()
-                    throw e
-                }
+                if (e.statusCode >= 500) throw e
                 refused = e.code != MEMBER_GONE
                 if (refused) throw e
                 if (retrying) Deletion.Done else Deletion.AlreadyGone
@@ -398,6 +410,7 @@ class PluralKitRepository(
     private val writeScope = CoroutineScope(SupervisorJob())
 
     // Writes whose response was lost, so it's not known whether they landed.
+    @Volatile private var unsettledSwitch: List<String>? = null
     private val unsettledFixes = ConcurrentHashMap<String, UnsettledFix>()
     private val unsettledDeletes = ConcurrentHashMap<String, UnsettledDelete>()
     private val unsettledMemberDeletes = ConcurrentHashMap<String, UnsettledDelete>()
@@ -430,15 +443,16 @@ class PluralKitRepository(
     private inline fun <T> sent(write: () -> T): T {
         try {
             return write().also { writes.incrementAndGet() }
-        } catch (e: PluralKitHttpException) {
-            throw e
         } catch (e: Throwable) {
-            writes.incrementAndGet()
+            if (!e.isRefusal()) writes.incrementAndGet()
             throw e
         }
     }
 
-    private fun PkResult<*>.refusedByPluralKit() = this is PkResult.Failure && error is PluralKitHttpException
+    /** A 5xx may be a proxy's, for a write that landed, and a 429 says nothing of an earlier try. */
+    private fun Throwable.isRefusal() = this is PluralKitHttpException && statusCode < 500 && !isRateLimited
+
+    private fun PkResult<*>.refusedByPluralKit() = this is PkResult.Failure && error.isRefusal()
 
     private fun switchesMayHaveChanged(result: PkResult<*>) {
         if (!result.refusedByPluralKit()) _switchesChanged.update { it + 1 }
@@ -479,7 +493,7 @@ class PluralKitRepository(
         private const val RETRY_DELAY_MILLIS = 500L
         private const val MAX_SWITCHES = 100
 
-        /** PluralKit's refusal of a members fix: the switch already has exactly those members. */
+        /** PluralKit's refusal of a switch or members fix: the switch already has exactly those members. */
         const val SAME_MEMBERS = 40004
         private const val MEMBER_GONE = 20002
         private val SWITCH_GONE = setOf(20007, 20008)
