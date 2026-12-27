@@ -30,7 +30,7 @@ Nothing is backed up or transferred to a new device: the encryption key never le
 Disconnecting in the app's settings deletes your token and sharing settings from the phone. The
 watch deletes its copies when it next syncs with the phone. The relay is told to delete its copy;
 if it can't be reached, the app keeps its address and admin secret, and tries again each time you
-open sharing settings, until it succeeds or you tell it to forget the relay. Uninstalling deletes
+open Settings, until it succeeds or you tell it to forget the relay. Uninstalling deletes
 everything the app stored on the device.
 
 ## Contact

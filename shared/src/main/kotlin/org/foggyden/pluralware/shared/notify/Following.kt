@@ -89,6 +89,10 @@ data class FollowEvent(
     val switchedAtInstant: Instant? get() = instantOrNull(switchedAt)
 }
 
+/** What to keep of a push; null for a test, which isn't a switch. */
+fun SwitchPayload.followEvent(receivedAt: Long): FollowEvent? =
+    if (test) null else FollowEvent(text, switchedAt, receivedAt)
+
 private fun instantOrNull(iso: String): Instant? = runCatching { Instant.parse(iso) }.getOrNull()
 
 /** The systems this person follows, and what each has told them. It holds follow codes, which carry auth secrets. */

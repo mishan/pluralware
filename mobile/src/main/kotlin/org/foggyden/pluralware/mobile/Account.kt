@@ -121,7 +121,7 @@ class Account(
     /** False if sharing couldn't be cleared. */
     private suspend fun forgetSharing(): Boolean = relayWrites.withLock {
         // The relay, if any, is told to forget its copy. Unreachable: keep its
-        // admin details (orphans survive clear()) so the sharing screen can
+        // admin details (orphans survive clear()) so Settings can
         // delete from it later.
         sharingStore.configFlow.value.relay?.let { relay ->
             val cleared = try {

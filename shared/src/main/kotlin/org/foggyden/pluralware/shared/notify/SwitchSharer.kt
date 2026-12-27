@@ -34,6 +34,9 @@ class SwitchSharer(
     ): Map<Friend, SendOutcome> =
         sendAll(config, SwitchPayload.correction(config.title, front, config.sharedMemberUuids, now), skipFriendIds)
 
+    suspend fun test(config: SharingConfig, friend: Friend, now: Instant): SendOutcome =
+        sendTo(friend, config, SwitchPayload.testMessage(config.title, now))
+
     private suspend fun sendAll(
         config: SharingConfig,
         payload: SwitchPayload,

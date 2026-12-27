@@ -165,9 +165,9 @@ class HomeScreenTest {
         compose.onNodeWithText("Your system: not connected").performClick()
         compose.onNode(hasText("Follow someone") and hasClickAction()).performClick()
         compose.onNodeWithText("Switch").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Settings").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Settings").performClick()
 
-        assertEquals(listOf("connect", "dismiss:true", "dismiss:false", "follow"), events)
+        assertEquals(listOf("connect", "dismiss:true", "dismiss:false", "follow", "settings"), events)
 
         assertEquals(false, prompt.dismissed.value)
         prompt.setDismissed(true)

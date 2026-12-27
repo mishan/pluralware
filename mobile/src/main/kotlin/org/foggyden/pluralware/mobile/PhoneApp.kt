@@ -32,11 +32,10 @@ import kotlinx.coroutines.launch
 import org.foggyden.pluralware.mobile.following.FollowScreen
 import org.foggyden.pluralware.mobile.following.FollowedScreen
 import org.foggyden.pluralware.mobile.following.FollowingViewModel
-import org.foggyden.pluralware.mobile.sharing.SharingScreen
 import org.foggyden.pluralware.mobile.sharing.SharingViewModel
+import org.foggyden.pluralware.mobile.sharing.settingsRoutes
 import org.foggyden.pluralware.mobile.ui.ConnectScreen
 import org.foggyden.pluralware.mobile.ui.ConnectViewModel
-import org.foggyden.pluralware.mobile.ui.SettingsScreen
 import org.foggyden.pluralware.mobile.ui.SettingsViewModel
 import org.foggyden.pluralware.mobile.ui.members.MemberEditorScreen
 import org.foggyden.pluralware.mobile.ui.members.MembersScreen
@@ -71,7 +70,16 @@ object Routes {
 
     fun editMember(uuid: String) = "members/$uuid"
     const val SETTINGS = "settings"
-    const val SHARING = "sharing"
+    const val NAMED = "settings/named"
+    const val FRIENDS = "settings/friends"
+    const val ADD_FRIEND = "settings/friends/add"
+    const val FOLLOW_CODE = "settings/friends/code"
+    const val FRIEND = "settings/friends/{id}"
+    const val NTFY = "settings/ntfy"
+    const val RELAY = "settings/relay"
+
+    fun friend(id: String) = "settings/friends/$id"
+
     const val FOLLOW = "follow"
     const val FOLLOWED = "followed/{instance}"
 
@@ -86,8 +94,8 @@ object Routes {
 
 /**
  * One home for everyone: your system, and the systems you follow. A PluralKit
- * token adds the screens that need one: the watch's three, members, settings
- * and sharing (docs/phone-ui-design.md).
+ * token adds the screens that need one: the watch's three, members, and most
+ * of settings (docs/phone-ui-design.md).
  *
  * As on the watch, everything signed in hangs off a [Session] keyed on the
  * token: its repository, and the store the screens' ViewModels live in. A new
@@ -156,6 +164,14 @@ fun PhoneApp(graph: AppGraph, requestedRoute: String?, onRequestHandled: () -> U
                     graph.account.signOutRejected()
                 })
                 if (session != null) sessionRoutes(graph, session, nav)
+                settingsRoutes(
+                    nav = nav,
+                    owner = owner,
+                    sharingFactory = SharingViewModel.Factory(
+                        graph.tokenStore, graph.sharingStore, context, graph.relayWrites, graph.announcer,
+                    ),
+                    settingsFactory = session?.let { SettingsViewModel.Factory(it.repository, graph) },
+                )
             }
             LaunchedEffect(requestedRoute) {
                 val route = requestedRoute ?: return@LaunchedEffect
@@ -287,20 +303,6 @@ private fun NavGraphBuilder.sessionRoutes(graph: AppGraph, session: Session, nav
             onBack = { back() },
             onSaved = { back() },
             onSignOut = signOut,
-        )
-    }
-    composable(Routes.SETTINGS) {
-        SettingsScreen(
-            viewModel = viewModel(factory = SettingsViewModel.Factory(repository, graph)),
-            onBack = { nav.popBackStack() },
-            onOpenSharing = { nav.navigate(Routes.SHARING) },
-        )
-    }
-    composable(Routes.SHARING) {
-        val context = LocalContext.current.applicationContext
-        SharingScreen(
-            viewModel = viewModel(factory = SharingViewModel.Factory(graph.tokenStore, graph.sharingStore, context, graph.relayWrites)),
-            onBack = { nav.popBackStack() },
         )
     }
 }

@@ -103,8 +103,8 @@ from your phone.
 
 ## Letting friends know when you switch
 
-On your phone, open **Share with friends**, choose **Who may be named**, then
-add friends in one of three ways.
+On your phone, open **Settings** (the gear), choose **Who may be named**, then
+open **Friends**, tap **Add a friend** and pick one of three ways.
 
 **Private (encrypted)**, recommended. Only your friend can read the
 notifications.
@@ -113,25 +113,25 @@ notifications.
    link.
 2. They open it in a browser, which works on iPhones and computers too, or
    tap **Follow someone** in their own PluralWare and paste it.
-3. They send you back a **follow code**. Paste it under **Add a friend
-   (private)**.
+3. They send you back a **follow code**. Under **Friends**, tap
+   **Enter a follow code** and paste it.
 
 **Simple (ntfy)**, for friends who already use the
-[ntfy](https://ntfy.sh) app. You enter an ntfy server and send your friend
+[ntfy](https://ntfy.sh) app. You pick **The ntfy app**, enter an ntfy server and send your friend
 the topic to subscribe to. Whoever runs that ntfy server can read the
 messages.
 
 **Discord channel**: each switch is posted to a channel. In Discord, make a
 webhook for the channel (channel settings, **Integrations**, **Webhooks**),
-copy its link, and paste it under **Add a Discord channel**. PluralWare posts
+copy its link, pick **A Discord channel** and paste it. PluralWare posts
 a test message first and adds the channel once Discord takes it. Discord and
 everyone in the channel can read the posts.
 
 By default, friends hear about switches you make **in PluralWare**, on your
 phone or your watch. To
 include switches made in Discord, on the dashboard or in other apps, you can
-host a small [relay](relay/README.md) and connect it under **Share with
-friends → Relay**. That takes some technical setup.
+host a small [relay](relay/README.md) and connect it under **Settings →
+Relay**. That takes some technical setup.
 
 ## Following friends
 

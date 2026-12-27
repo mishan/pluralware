@@ -57,6 +57,8 @@ data class SwitchPayload(
     /** ISO-8601 instant. */
     val switchedAt: String,
     val v: Int = 1,
+    /** A message sent to try the connection, not a switch. */
+    val test: Boolean = false,
 ) {
     fun toBytes(): ByteArray = json.encodeToString(serializer(), this).toByteArray()
 
@@ -70,6 +72,11 @@ data class SwitchPayload(
             text = SwitchAnnouncement.text(switch, sharedMemberUuids),
             switchedAt = switch.timestamp.toString(),
         )
+
+        const val TEST_TEXT = "Test from PluralWare. If you can read this, notifications work."
+
+        fun testMessage(title: String, now: Instant) =
+            SwitchPayload(system = title, text = TEST_TEXT, switchedAt = now.toString(), test = true)
 
         /** With nobody's switch left to date it ([front] null), it's dated [now]. */
         fun correction(title: String, front: Switch?, sharedMemberUuids: Set<String>, now: Instant) = SwitchPayload(

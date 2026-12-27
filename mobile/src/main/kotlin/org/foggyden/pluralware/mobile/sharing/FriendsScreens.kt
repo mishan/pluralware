@@ -1,0 +1,198 @@
+package org.foggyden.pluralware.mobile.sharing
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import java.time.Instant
+import org.foggyden.pluralware.mobile.ui.LocalClock
+import org.foggyden.pluralware.mobile.ui.components.SettingsGroup
+import org.foggyden.pluralware.mobile.ui.components.SettingsPage
+import org.foggyden.pluralware.mobile.ui.components.SettingsRow
+import org.foggyden.pluralware.mobile.ui.components.WideOutlinedButton
+import org.foggyden.pluralware.shared.notify.Friend
+import org.foggyden.pluralware.shared.notify.LastSent
+import org.foggyden.pluralware.shared.notify.SendOutcome
+import org.foggyden.pluralware.shared.ui.relativeTo
+
+/** Everyone switches are shared with. [readOnly] without a PluralKit token. */
+@Composable
+internal fun FriendsContent(
+    friends: List<Friend>,
+    gone: Set<String>,
+    failures: Map<String, String>,
+    frontIsPrivate: Boolean,
+    readOnly: Boolean,
+    onBack: () -> Unit,
+    onAdd: () -> Unit,
+    onCode: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    SettingsPage("Friends", onBack = onBack) {
+        if (readOnly) {
+            Hint("Connect your system to change these.")
+        } else {
+            if (frontIsPrivate) PrivateFrontWarning()
+            Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add a friend") }
+            WideOutlinedButton("Enter a follow code", onClick = onCode)
+        }
+        if (friends.isEmpty()) {
+            Hint("Nobody yet. Sharing is off until you add someone.")
+        } else {
+            SettingsGroup {
+                friends.forEach { friend ->
+                    SettingsRow(
+                        friend.label,
+                        second = friend.method,
+                        error = friendProblem(friend, friend.id in gone, failures[friend.id]),
+                        onClick = if (readOnly) null else ({ onOpen(friend.id) }),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal data class FriendActions(
+    val back: () -> Unit = {},
+    val test: () -> Unit = {},
+    /** Returns whether the code was one. */
+    val newCode: (String) -> Boolean = { false },
+    val rename: (String) -> Unit = {},
+    val remove: () -> Unit = {},
+)
+
+/** One friend: how sending to them goes, and what can be done about it. */
+@Composable
+internal fun FriendContent(
+    friend: Friend,
+    gone: Boolean,
+    failure: String?,
+    lastSent: LastSent?,
+    relaySends: Boolean,
+    testing: Boolean,
+    testResult: SendOutcome?,
+    codeError: String?,
+    actions: FriendActions,
+) {
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var removing by rememberSaveable { mutableStateOf(false) }
+    SettingsPage(friend.label, onBack = actions.back) {
+        val now = LocalClock.current.instant()
+        Text(
+            lastSent?.let {
+                "Last sent from this phone: \"${it.text}\", " +
+                    Instant.ofEpochMilli(it.atEpochMillis).relativeTo(now)
+            } ?: "Nothing sent from this phone yet.",
+        )
+        friendProblem(friend, gone, failure)?.let { ErrorText(it) }
+        Hint(
+            if (relaySends) {
+                "Your relay sends your switches, so what it sends isn't listed here."
+            } else {
+                "Only switches made in PluralWare are sent. Ones made in Discord aren't."
+            },
+        )
+
+        Button(onClick = actions.test, enabled = !testing) { Text(if (testing) "Sending..." else "Send a test") }
+        if (testResult != null) {
+            val result = when (testResult) {
+                SendOutcome.Delivered -> "Sent. Ask them if it arrived."
+                SendOutcome.Gone -> friendProblem(friend, true, null)
+                is SendOutcome.Failed -> friendProblem(friend, false, testResult.reason)
+            }
+            Text(result + if (relaySends) " This went from your phone, not your relay." else "")
+        }
+
+        if (friend is Friend.Private) {
+            var code by rememberSaveable { mutableStateOf("") }
+            FollowCodeField(code, { code = it }, "Enter a new follow code", codeError)
+            OutlinedButton(onClick = { if (actions.newCode(code)) code = "" }, enabled = code.isNotBlank()) { Text("Save") }
+        }
+
+        WideOutlinedButton("Rename", onClick = { renaming = true })
+        WideOutlinedButton("Remove", onClick = { removing = true })
+    }
+
+    if (renaming) {
+        var name by rememberSaveable { mutableStateOf(friend.label) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Rename") },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        renaming = false
+                        actions.rename(name)
+                    },
+                    enabled = name.isNotBlank(),
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+        )
+    }
+    if (removing) {
+        AlertDialog(
+            onDismissRequest = { removing = false },
+            title = { Text("Remove ${friend.label}?") },
+            text = {
+                val back = when (friend) {
+                    is Friend.Private -> "a new follow code."
+                    is Friend.Simple -> "to send them a new topic."
+                    is Friend.Discord -> "the webhook link. To stop the link working, delete the webhook in Discord."
+                }
+                Text("They'll stop hearing about your switches. To add them back you'll need $back")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    removing = false
+                    actions.remove()
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** A follow code a friend sent back. */
+@Composable
+internal fun FollowCodeContent(error: String?, onBack: () -> Unit, onAdd: (String, String) -> Unit) {
+    var code by rememberSaveable { mutableStateOf("") }
+    var label by rememberSaveable { mutableStateOf("") }
+    SettingsPage("Enter a follow code", onBack = onBack) {
+        FollowCodeField(code, { code = it }, "Their follow code", error)
+        OutlinedTextField(
+            value = label,
+            onValueChange = { label = it },
+            label = { Text("Name (optional)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(onClick = { onAdd(code, label) }, enabled = code.isNotBlank()) { Text("Add friend") }
+    }
+}
+
+@Composable
+private fun FollowCodeField(value: String, onValueChange: (String) -> Unit, label: String, error: String?) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+    )
+}

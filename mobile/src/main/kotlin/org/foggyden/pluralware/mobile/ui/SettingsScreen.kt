@@ -1,30 +1,25 @@
 package org.foggyden.pluralware.mobile.ui
 
-import androidx.compose.foundation.layout.Arrangement
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,123 +27,94 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import org.foggyden.pluralware.mobile.ui.components.BackTopBar
-import org.foggyden.pluralware.mobile.ui.components.WideOutlinedButton
+import java.net.URI
+import org.foggyden.pluralware.mobile.BuildConfig
+import org.foggyden.pluralware.mobile.sharing.friendsSummary
+import org.foggyden.pluralware.mobile.ui.components.SettingsGroup
+import org.foggyden.pluralware.mobile.ui.components.SettingsPage
+import org.foggyden.pluralware.mobile.ui.components.SettingsRow
 import org.foggyden.pluralware.mobile.watch.WatchState
+import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.model.SystemInfo
+import org.foggyden.pluralware.shared.notify.SharingConfig
 import org.foggyden.pluralware.shared.settings.RefreshInterval
 
+/** What Settings shows. Without [connected], only what needs no PluralKit token. */
+internal data class SettingsUi(
+    val connected: Boolean = true,
+    val system: SystemInfo? = null,
+    val refreshInterval: RefreshInterval = RefreshInterval.MIN_1,
+    val watch: WatchState = WatchState.Unsupported,
+    val signingOut: Boolean = false,
+    val config: SharingConfig = SharingConfig(),
+    /** Empty until they've loaded. */
+    val members: List<Member> = emptyList(),
+    val gone: Set<String> = emptySet(),
+    val failures: Map<String, String> = emptyMap(),
+    val relayError: String? = null,
+    val orphanedRelays: Int = 0,
+    val watchBehind: Boolean = false,
+)
+
+internal data class SettingsActions(
+    val back: () -> Unit = {},
+    val connect: () -> Unit = {},
+    val disconnect: () -> Unit = {},
+    val sendToWatch: () -> Unit = {},
+    val selectInterval: (RefreshInterval) -> Unit = {},
+    val setTitle: (String) -> Unit = {},
+    val named: () -> Unit = {},
+    val friends: () -> Unit = {},
+    val relay: () -> Unit = {},
+    val ntfy: () -> Unit = {},
+    val retryWatch: () -> Unit = {},
+    val openLink: (String) -> Unit = {},
+)
+
 @Composable
-fun SettingsScreen(
-    viewModel: SettingsViewModel,
-    onBack: () -> Unit,
-    onOpenSharing: () -> Unit,
-) {
-    val system by viewModel.system.collectAsState()
-    val settings by viewModel.settings.collectAsState()
-    val watch by viewModel.watch.collectAsState()
-    val signingOut by viewModel.signingOut.collectAsState()
-    SettingsContent(
-        system = system,
-        refreshInterval = settings.refreshInterval,
-        watch = watch,
-        signingOut = signingOut,
-        onBack = onBack,
-        onDisconnect = viewModel::disconnect,
-        onSendToWatch = viewModel::sendToWatch,
-        onSelectInterval = viewModel::setRefreshInterval,
-        onOpenSharing = onOpenSharing,
-    )
+internal fun SettingsContent(ui: SettingsUi, actions: SettingsActions) {
+    SettingsPage("Settings", onBack = actions.back) {
+        SettingsGroup("Your system") {
+            if (ui.connected) ConnectedRows(ui, actions) else SettingsRow("Connect", onClick = actions.connect)
+        }
+        // Without a token there's nothing to send a watch.
+        if (ui.connected) WatchGroup(ui.watch, actions.sendToWatch)
+        SharingGroup(ui, actions)
+        SettingsGroup("About") {
+            SettingsRow("PluralWare ${BuildConfig.VERSION_NAME}")
+            SettingsRow("Privacy policy", onClick = { actions.openLink("$SOURCE/blob/main/PRIVACY.md") })
+            SettingsRow("Source code", onClick = { actions.openLink(SOURCE) })
+        }
+    }
+}
+
+/** Opens [url] in a browser, if the phone has one. */
+internal fun openLink(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 }
 
 @Composable
-internal fun SettingsContent(
-    system: SystemInfo?,
-    refreshInterval: RefreshInterval,
-    watch: WatchState,
-    signingOut: Boolean,
-    onBack: () -> Unit,
-    onDisconnect: () -> Unit,
-    onSendToWatch: () -> Unit,
-    onSelectInterval: (RefreshInterval) -> Unit,
-    onOpenSharing: () -> Unit,
-) {
+private fun ConnectedRows(ui: SettingsUi, actions: SettingsActions) {
     var confirmingDisconnect by rememberSaveable { mutableStateOf(false) }
-    Scaffold(topBar = { BackTopBar("Settings", onBack = onBack) }) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SettingsCard("Account") {
-                Text(
-                    text = system?.let { "Connected as ${it.displayLabel()}" } ?: "Connected to PluralKit",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    text = "To use a different PluralKit token, disconnect first.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(onClick = { confirmingDisconnect = true }, enabled = !signingOut) {
-                        if (signingOut) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.size(8.dp))
-                            Text("Disconnecting…")
-                        } else {
-                            Text("Disconnect")
-                        }
-                    }
-                }
-            }
-
-            WatchCard(watch, onSendToWatch)
-
-            SettingsCard("Refresh while open") {
-                Text(
-                    text = "How often PluralWare checks PluralKit for fronter changes while it's open, " +
-                        "here and on a watch. It always checks when you open it.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-                RefreshInterval.entries.forEach { interval ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = interval == refreshInterval,
-                                role = Role.RadioButton,
-                                onClick = { onSelectInterval(interval) },
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = interval == refreshInterval, onClick = null)
-                        Text(
-                            text = interval.label(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
-                        )
-                    }
-                }
-            }
-
-            SettingsCard("Friends") {
-                Text(
-                    text = "Let friends know when you switch.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                WideOutlinedButton("Share with friends", onClick = onOpenSharing)
+    var choosingInterval by rememberSaveable { mutableStateOf(false) }
+    SettingsRow(
+        ui.system?.let { "Connected as ${it.displayLabel()}" } ?: "Connected to PluralKit",
+        second = "To use a different PluralKit token, disconnect first.",
+    ) {
+        TextButton(onClick = { confirmingDisconnect = true }, enabled = !ui.signingOut) {
+            if (ui.signingOut) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.size(8.dp))
+                Text("Disconnecting…")
+            } else {
+                Text("Disconnect")
             }
         }
     }
+    SettingsRow("Refresh while open", second = ui.refreshInterval.label(), onClick = { choosingInterval = true })
 
     if (confirmingDisconnect) {
         AlertDialog(
@@ -163,12 +129,46 @@ internal fun SettingsContent(
             confirmButton = {
                 TextButton(onClick = {
                     confirmingDisconnect = false
-                    onDisconnect()
+                    actions.disconnect()
                 }) { Text("Disconnect") }
             },
             dismissButton = {
                 TextButton(onClick = { confirmingDisconnect = false }) { Text("Cancel") }
             },
+        )
+    }
+    if (choosingInterval) {
+        AlertDialog(
+            onDismissRequest = { choosingInterval = false },
+            title = { Text("Refresh while open") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "How often PluralWare checks PluralKit for fronter changes while it's open, " +
+                            "here and on a watch. It always checks when you open it.",
+                    )
+                    RefreshInterval.entries.forEach { interval ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = interval == ui.refreshInterval,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        choosingInterval = false
+                                        actions.selectInterval(interval)
+                                    },
+                                )
+                                .heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = interval == ui.refreshInterval, onClick = null)
+                            Text(interval.label(), modifier = Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosingInterval = false }) { Text("Cancel") } },
         )
     }
 }
@@ -178,7 +178,7 @@ internal fun SettingsContent(
  * nothing here: the app is complete without a watch.
  */
 @Composable
-private fun WatchCard(watch: WatchState, onSend: () -> Unit) {
+private fun WatchGroup(watch: WatchState, onSend: () -> Unit) {
     val (message, action) = when (watch) {
         WatchState.Checking, WatchState.Unsupported -> return
         is WatchState.NotConnected -> if (watch.queued) {
@@ -192,34 +192,88 @@ private fun WatchCard(watch: WatchState, onSend: () -> Unit) {
         is WatchState.Sent -> "Sent to ${watch.watchName}." to "Resend"
         is WatchState.Failed -> watch.message to "Try again"
     }
-    SettingsCard("Watch") {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (watch is WatchState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        )
-        if (action != null) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onSend) { Text(action) }
-            }
+    val failed = watch is WatchState.Failed
+    SettingsGroup("Watch") {
+        SettingsRow(if (failed) "Sending didn't work" else message, error = message.takeIf { failed }) {
+            if (action != null) TextButton(onClick = onSend) { Text(action) }
         }
     }
 }
 
 @Composable
-private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            content()
+private fun SharingGroup(ui: SettingsUi, actions: SettingsActions) {
+    var editingTitle by rememberSaveable { mutableStateOf(false) }
+    val config = ui.config
+    SettingsGroup("Sharing your switches") {
+        if (ui.connected) {
+            SettingsRow("Notification title", second = config.title, onClick = { editingTitle = true })
+            SettingsRow("Who may be named", second = named(config, ui.members), onClick = actions.named)
+        } else {
+            SettingsRow("Connect your system to share your switches.")
+        }
+        if (ui.connected || config.friends.isNotEmpty()) {
+            val (summary, problem) = friendsSummary(config.friends, ui.gone, ui.failures)
+            SettingsRow("Friends", second = summary.takeIf { !problem }, error = summary.takeIf { problem }, onClick = actions.friends)
+        }
+        val orphans = when (ui.orphanedRelays) {
+            0 -> null
+            1 -> "1 old relay still has your settings"
+            else -> "${ui.orphanedRelays} old relays still have your settings"
+        }
+        if (ui.connected || orphans != null) {
+            val state = when {
+                config.relay == null -> "Not set up"
+                config.relaySends -> "On"
+                else -> "Off"
+            }
+            SettingsRow(
+                "Relay",
+                second = orphans ?: state.takeIf { ui.relayError == null },
+                error = ui.relayError.takeIf { ui.connected },
+                onClick = actions.relay,
+            )
+        }
+        if (ui.connected) {
+            SettingsRow(
+                "ntfy server",
+                second = config.ntfy?.baseUrl?.let { url -> runCatching { URI(url).host }.getOrNull() ?: url } ?: "Not set up",
+                onClick = actions.ntfy,
+            )
+            val couldHaveWatch = ui.watch != WatchState.Checking && ui.watch != WatchState.Unsupported
+            if (ui.watchBehind && couldHaveWatch) {
+                SettingsRow("Your watch doesn't have your latest sharing settings") {
+                    TextButton(onClick = actions.retryWatch) { Text("Try again") }
+                }
+            }
         }
     }
+
+    if (editingTitle) {
+        var text by rememberSaveable { mutableStateOf(config.title) }
+        AlertDialog(
+            onDismissRequest = { editingTitle = false },
+            title = { Text("Notification title") },
+            text = {
+                Column {
+                    Text("What friends see above the text. Your system name identifies you to anyone who sees their screen.")
+                    OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editingTitle = false
+                    actions.setTitle(text)
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingTitle = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun named(config: SharingConfig, members: List<Member>): String {
+    fun count(n: Int) = if (n == 1) "1 member" else "$n members"
+    if (members.isEmpty()) return count(config.sharedMemberUuids.size)
+    return "${members.count { it.uuid in config.sharedMemberUuids }} of ${count(members.size)}"
 }
 
 private fun RefreshInterval.label(): String = when (this) {
@@ -233,3 +287,5 @@ private fun SystemInfo.displayLabel(): String =
     name?.takeIf { it.isNotBlank() }
         ?: tag?.takeIf { it.isNotBlank() }
         ?: id
+
+private const val SOURCE = "https://github.com/mishan/pluralware"

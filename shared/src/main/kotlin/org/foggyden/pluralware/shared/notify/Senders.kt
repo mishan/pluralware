@@ -23,6 +23,9 @@ sealed interface SendOutcome {
     data class Failed(val reason: String) : SendOutcome
 }
 
+/** Starts a [SendOutcome.Failed.reason] when nothing answered. */
+const val NO_CONNECTION = "network: "
+
 /** Private mode: one encrypted, VAPID-signed Web Push request (docs/notifications-design.md §4.2). */
 class WebPushSender(
     private val http: OkHttpClient,
@@ -124,6 +127,6 @@ internal suspend fun withOneRetry(send: suspend () -> SendOutcome): SendOutcome 
         try {
             send()
         } catch (e: IOException) {
-            SendOutcome.Failed(e.message ?: "network error")
+            SendOutcome.Failed(NO_CONNECTION + (e.message ?: e.javaClass.simpleName))
         }
     }

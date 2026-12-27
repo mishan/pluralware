@@ -78,7 +78,11 @@ class FollowingViewModel(
     /** Offers the follow code to whichever app they'll send it with. A changed code then stops nagging. */
     fun sendCode(context: Context, follow: Follow) {
         val code = follow.followCode ?: return
-        shareText(context, "Here's my PluralWare follow code. Paste it under Share with friends:\n\n$code")
+        shareText(
+            context,
+            "Here's my PluralWare follow code. In PluralWare, open Settings, then Friends, " +
+                "and tap Enter a follow code.\n\n$code",
+        )
         if (!follow.codeChanged) return
         viewModelScope.launch { store.update(follow.instance) { it.copy(codeChanged = false) } }
     }

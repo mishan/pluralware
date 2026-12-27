@@ -65,4 +65,17 @@ class SwitchAnnouncementTest {
         assertEquals(SwitchPayload("Sample", "Alex is fronting", "2026-09-27T14:02:00Z"), SwitchPayload.fromBytes(payload.toBytes()))
         assertEquals(switch.timestamp, payload.switchedAtInstant)
     }
+
+    @Test
+    fun `an ordinary payload says nothing about tests, and a test isn't kept by who receives it`() {
+        val switched = SwitchPayload("Sample", "Alex is fronting", "2026-09-27T14:02:00Z")
+        assertEquals(
+            """{"system":"Sample","text":"Alex is fronting","switchedAt":"2026-09-27T14:02:00Z"}""",
+            String(switched.toBytes()),
+        )
+        assertEquals(FollowEvent("Alex is fronting", "2026-09-27T14:02:00Z", 5), switched.followEvent(5))
+
+        val sent = SwitchPayload.testMessage("Sample", Instant.EPOCH).toBytes()
+        assertEquals(null, SwitchPayload.fromBytes(sent)!!.followEvent(5))
+    }
 }

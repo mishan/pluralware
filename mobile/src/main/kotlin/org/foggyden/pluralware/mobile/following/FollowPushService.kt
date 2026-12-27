@@ -4,8 +4,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.foggyden.pluralware.shared.notify.EncryptedFollowingStore
 import org.foggyden.pluralware.shared.notify.FollowCode
-import org.foggyden.pluralware.shared.notify.FollowEvent
 import org.foggyden.pluralware.shared.notify.SwitchPayload
+import org.foggyden.pluralware.shared.notify.followEvent
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.data.PushEndpoint
@@ -52,7 +52,7 @@ class FollowPushService : PushService() {
         if (!message.decrypted) return@runBlocking
         val payload = SwitchPayload.fromBytes(message.content) ?: return@runBlocking
         if (store.follows.value.none { it.instance == instance }) return@runBlocking
-        store.received(instance, FollowEvent(payload.text, payload.switchedAt, System.currentTimeMillis()))
+        payload.followEvent(System.currentTimeMillis())?.let { store.received(instance, it) }
         FollowNotifications.show(applicationContext, instance, payload)
     }
 

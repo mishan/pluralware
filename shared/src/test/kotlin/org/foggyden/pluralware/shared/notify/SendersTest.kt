@@ -129,7 +129,7 @@ class SendersTest {
 
         calls = 0
         val down = suspend { calls++; throw IOException("down") }
-        assertEquals(SendOutcome.Failed("down"), withOneRetry(down))
+        assertEquals(SendOutcome.Failed(NO_CONNECTION + "down"), withOneRetry(down))
         assertEquals(2, calls)
     }
 

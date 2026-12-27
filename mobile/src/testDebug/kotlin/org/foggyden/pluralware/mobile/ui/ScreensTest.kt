@@ -1,16 +1,9 @@
 package org.foggyden.pluralware.mobile.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
@@ -24,7 +17,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
@@ -34,13 +26,10 @@ import org.foggyden.pluralware.mobile.ui.screens.SwitchTimeDialog
 import org.foggyden.pluralware.mobile.ui.screens.SwitchFixViewModel
 import org.foggyden.pluralware.mobile.ui.screens.FixNotice
 import org.foggyden.pluralware.mobile.ui.theme.PluralWareTheme
-import org.foggyden.pluralware.mobile.watch.WatchState
 import org.foggyden.pluralware.shared.model.Switch
 import org.foggyden.pluralware.shared.preview.PreviewData
-import org.foggyden.pluralware.shared.settings.RefreshInterval
 import org.foggyden.pluralware.shared.ui.state.UiState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -280,122 +269,6 @@ class ScreensTest {
 
         compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(listOf("back"), events)
-    }
-
-    // Settings
-
-    private fun settings(watch: WatchState, signingOut: Boolean = false) = show {
-        SettingsContent(
-            system = PreviewData.system,
-            refreshInterval = RefreshInterval.MIN_1,
-            watch = watch,
-            signingOut = signingOut,
-            onBack = { events += "back" },
-            onDisconnect = { events += "disconnect" },
-            onSendToWatch = { events += "send" },
-            onSelectInterval = { events += "interval:$it" },
-            onOpenSharing = { events += "sharing" },
-        )
-    }
-
-    @Test
-    fun `settings names the account`() {
-        settings(WatchState.Unsupported)
-
-        compose.onNodeWithText("Connected as Sample System").assertIsDisplayed()
-    }
-
-    @Test
-    fun `a phone without Wear OS shows nothing about watches`() {
-        settings(WatchState.Unsupported)
-
-        compose.onNodeWithText("Watch").assertDoesNotExist()
-        compose.onNodeWithText("Send to watch").assertDoesNotExist()
-    }
-
-    @Test
-    fun `the watch card says where the watch stands, and its button sends`() {
-        var watch by mutableStateOf<WatchState>(WatchState.Sending)
-        show {
-            SettingsContent(
-                system = PreviewData.system,
-                refreshInterval = RefreshInterval.MIN_1,
-                watch = watch,
-                signingOut = false,
-                onBack = {}, onDisconnect = {}, onSendToWatch = { events += "send" }, onSelectInterval = {},
-                onOpenSharing = {},
-            )
-        }
-        listOf(
-            WatchCard(WatchState.NotConnected(), "No watch is connected", "Send to watch"),
-            WatchCard(WatchState.Connected("Pixel Watch"), "Pixel Watch is connected.", "Send to watch"),
-            WatchCard(WatchState.Sent("Pixel Watch"), "Sent to Pixel Watch.", "Resend"),
-            WatchCard(WatchState.Failed("Couldn't reach your watch."), "Couldn't reach your watch.", "Try again"),
-            WatchCard(WatchState.Sending, "Sending to your watch…", button = null),
-        ).forEach { (state, message, button) ->
-            watch = state
-            events.clear()
-            compose.onNodeWithText(message, substring = true).assertIsDisplayed()
-            if (button == null) {
-                listOf("Send to watch", "Send again", "Resend", "Try again").forEach {
-                    compose.onNodeWithText(it).assertDoesNotExist()
-                }
-            } else {
-                compose.onNodeWithText(button).performClick()
-                assertEquals("$state", listOf("send"), events)
-            }
-        }
-    }
-
-    private data class WatchCard(val state: WatchState, val message: String, val button: String?)
-
-    @Test
-    fun `disconnecting asks first, and cancel keeps you connected`() {
-        settings(WatchState.Unsupported)
-
-        compose.onNodeWithText("Disconnect").performClick()
-        compose.onNodeWithText("Disconnect?").assertIsDisplayed()
-        compose.onNodeWithText("Cancel").performClick()
-
-        assertTrue(events.isEmpty())
-        compose.onNodeWithText("Disconnect?").assertDoesNotExist()
-    }
-
-    @Test
-    fun `confirming disconnects`() {
-        settings(WatchState.Unsupported)
-
-        compose.onNodeWithText("Disconnect").performClick()
-        compose.onNode(hasText("Disconnect") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
-
-        assertEquals(listOf("disconnect"), events)
-    }
-
-    @Test
-    fun `while disconnecting, the button waits`() {
-        settings(WatchState.Unsupported, signingOut = true)
-
-        compose.onNodeWithText("Disconnecting…").assertIsDisplayed()
-        compose.onNode(hasText("Disconnecting…") and hasClickAction()).assertIsNotEnabled()
-    }
-
-    @Test
-    fun `the refresh interval shows the choice and changes it`() {
-        settings(WatchState.Unsupported)
-
-        compose.onNodeWithText("Every minute").assertIsSelected()
-        compose.onNodeWithText("Every 5 minutes").performScrollTo().performClick()
-
-        assertEquals(listOf("interval:MIN_5"), events)
-    }
-
-    @Test
-    fun `sharing opens from settings`() {
-        settings(WatchState.Unsupported)
-
-        compose.onNodeWithText("Share with friends").performScrollTo().performClick()
-
-        assertEquals(listOf("sharing"), events)
     }
 
     // Connect

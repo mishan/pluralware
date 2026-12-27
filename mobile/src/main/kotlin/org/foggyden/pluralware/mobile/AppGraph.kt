@@ -48,7 +48,7 @@ class AppGraph private constructor(context: Context) {
     // Friends hear about switches made on this phone; the watch announces its
     // own. Friends this phone finds gone are reported to the watch, which
     // skips them too; without Wear OS the report fails quietly.
-    private val announcer = SwitchAnnouncer(BuildConfig.VERSION_NAME) { context, gone ->
+    val announcer = SwitchAnnouncer(BuildConfig.VERSION_NAME) { context, gone ->
         SharingHandoff.pushStatus(context, gone)
     }
 

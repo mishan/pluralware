@@ -14,7 +14,7 @@ root has more on the architecture and conventions.
   amber, member color identity stripes, relative timestamps. Also the fronter
   complication, launcher complication and tile, and sending switches to friends.
 - **`:mobile`** — companion phone app: token entry and Wearable Data Layer
-  handoff, **Share with friends** and following others.
+  handoff, sharing switches with friends and following others.
 - **`web-receiver/`** — the browser version of following, published to GitHub
   Pages.
 - **`relay/`** — the optional server that turns PluralKit's dispatch webhook

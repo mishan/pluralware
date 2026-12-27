@@ -130,8 +130,8 @@ The plaintext is small JSON:
   notification for that system, so a backlog collapses to the current state instead of a stack of
   stale ones.
 - **Gone subscriptions clean themselves up.** A `404` or `410` from an endpoint means the friend
-  unsubscribed or reinstalled; the sender drops that friend's subscription and shows it on the
-  sharing screen.
+  unsubscribed or reinstalled; the sender drops that friend's subscription and shows it in
+  Settings.
 
 **Encryption uses Tink's `apps-webpush`** (`com.google.crypto.tink:apps-webpush`, 1.15.0 when
 evaluated). It was evaluated in a scratch build:
@@ -288,7 +288,7 @@ in both modes.
   - **Switched out**
 - **PluralKit's own privacy is respected.** Members whose PluralKit visibility is private start
   unselected and are labeled private in the picker. If the system's front privacy is private, the
-  sharing screen says so before the first friend is added. This means widening `MemberDto` and
+  app says so before the first friend is added. This means widening `MemberDto` and
   `SystemDto` with privacy fields, which CLAUDE.md asks to do deliberately; they drive only this
   screen.
 - **Names are display labels** (`Member.displayLabel`), the same as everywhere else in the app.
@@ -447,7 +447,7 @@ Where the code lives:
   with a Topic (`BadWebPushTopic`), so pushes to it carry none. The watch reports friends who stopped
   receiving to the phone. `WatchDataListenerService` stores the config the phone pushes, then
   deletes the DataItem. Either side's sign-out clears it.
-- Phone: **Share with friends** (`sharing/`) and following (`following/`, on Home, with
+- Phone: **Settings** (`sharing/`) and following (`following/`, on Home, with
   `FollowPushService` as the UnifiedPush receiver).
 - Web: `web-receiver/`, with no dependencies and no build step. `.github/workflows/pages.yml`
   tests it and publishes it to GitHub Pages, whose address is `Invite.WEB_RECEIVER`.
@@ -462,7 +462,7 @@ Differences from the plan above:
 - **Invites are links, shown as a QR code.** An invite is the web receiver's address with the invite
   in the fragment, so a friend can scan it with any phone camera. **Follow someone** in PluralWare
   accepts the same link pasted in.
-- **Follow codes come back as text**, through any chat, and are pasted into the sharing screen.
+- **Follow codes come back as text**, through any chat, and are pasted into Settings, Friends, **Enter a follow code**.
   Scanning them would need a camera and a barcode scanner in the app, which isn't worth it yet.
 - Both formats are `pluralware-invite:` / `pluralware-follow:` plus base64url JSON, and the parsers
   find them anywhere in a message or a link.
@@ -472,7 +472,7 @@ Differences from the plan above:
     (`SharingStore.peerGoneFlow`) and skips them too, so a friend gone on one device isn't retried
     from the other. A device only ever reports its own findings, so marks can't echo, and a friend
     one device clears stays cleared once its next report replaces the last.
-  - The phone's sharing screen shows both devices' marks, and the relay's.
+  - The phone's Friends screens show both devices' marks, and the relay's.
   - A gone mark isn't permanent. The friend is retried once a day (`GoneFriends`), and a delivery
     clears the mark, so one misattributed 404 doesn't mute someone for good.
 - **A changed endpoint is loud.** When a follower's distributor moves them to a new endpoint, their
@@ -553,7 +553,7 @@ type one doesn't know made it fail on the whole config: the watch kept its old o
 members since unshared, still sending to friends since removed), and a relay refused every
 upload. From this release, each skips friends of a type it doesn't know and keeps the rest; a
 Discord channel then posts from whichever devices know it. A watch or relay from before this
-release still refuses, which the sharing screen's existing relay error and an update cover.
+release still refuses, which the existing relay error in Settings and an update cover.
 
 **The webhook is a credential**: anyone holding its URL can post to the channel.
 - Only the id (a snowflake, 17 to 20 digits) and token (`[A-Za-z0-9_-]+`) are kept, parsed from
@@ -564,7 +564,7 @@ release still refuses, which the sharing screen's existing relay error and an up
   URL, checks their shapes, and posts to the same rebuilt address.
 - Encrypted on the phone and the watch. The relay's copy is plaintext, like the ntfy topics and
   follow codes it already holds (a `0600` state file on Node, Durable Object storage on Workers).
-- After saving, the sharing screen shows the label and "Discord webhook", never the URL. No log
+- After saving, the friend's row shows the label and "Discord webhook", never the URL. No log
   line, failure reason or relay status entry includes it.
 - Removing the friend stops the posts but doesn't revoke the webhook: the screen says to delete
   it in Discord (Server Settings → Integrations → Webhooks) if it shouldn't be usable any more.
@@ -583,14 +583,14 @@ release still refuses, which the sharing screen's existing relay error and an up
 - 204: delivered.
 - 404 or 401: the webhook was deleted, or its token reset. The friend is gone, and unlike other
   friends, for good: Discord asks that a webhook answering 404 not be tried again, so it isn't
-  retried daily, only after the user pastes a new URL. The sharing screen says to make a new
+  retried daily, only after the user pastes a new URL. The app says to make a new
   webhook and paste it.
 - 429, or any other failure: not retried (there are no HTTP retries for any friend; one retry
   is for a dropped connection). Real rate limits are unlikely at a switch's pace.
-- Each friend's last failure is kept, by device, and shown on the sharing screen, so a failure
+- Each friend's last failure is kept, by device, and shown in Friends, so a failure
   that repeats on every switch (a forum channel's webhook, which needs a thread) is visible.
 
-**Adding one.** Share with friends gains "Discord channel": a label and the webhook URL. Saving
+**Adding one.** Adding a friend offers "A Discord channel": a label and the webhook URL. Saving
 first posts a test message ("PluralWare will post switches here.") with `?wait=true`, and saves
 only once Discord accepts it, which catches a mistyped URL, a deleted webhook and a forum
 channel before any switch depends on it.
@@ -614,7 +614,7 @@ broader than Simple mode, and the add screen says so.
   no URL in a failure, log or status.
 - Config: a Discord friend in the upload's JSON (interop test), in the watch's copy and through
   the `SharingHandoff` round trip; removing one drops its gone mark.
-- Sharing screen: the test post gating the save, the URL's errors, the last failure, the gone
+- Adding a channel: the test post gating the save, the URL's errors, the last failure, the gone
   wording.
 
 **As built.** All of the above, in three slices: the apps' sending, the relay's, and the sharing

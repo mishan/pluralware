@@ -180,10 +180,8 @@ internal fun HomeContent(system: YourSystem, follows: List<Follow>, notification
             TopAppBar(
                 title = { Text("PluralWare") },
                 actions = {
-                    if (connected != null) {
-                        IconButton(onClick = actions.settings) {
-                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                        }
+                    IconButton(onClick = actions.settings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                 },
             )

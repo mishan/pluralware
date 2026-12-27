@@ -31,7 +31,10 @@ self.addEventListener('push', (event) => {
       return;
     }
     try {
-      await PwDb.update(id, (f) => ({ ...f, lastText: payload.text, lastSwitchedAt: payload.switchedAt }));
+      // A test isn't a switch: it's shown, not kept.
+      if (!payload.test) {
+        await PwDb.update(id, (f) => ({ ...f, lastText: payload.text, lastSwitchedAt: payload.switchedAt }));
+      }
     } catch (e) {
       // Never let bookkeeping cost the notification: browsers (Safari
       // especially) revoke subscriptions whose pushes show nothing.

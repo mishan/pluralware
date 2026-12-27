@@ -17,6 +17,7 @@ import org.foggyden.pluralware.shared.api.PluralKitToken
 import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.model.SystemInfo
 import org.foggyden.pluralware.shared.notify.DiscordWebhook
+import org.foggyden.pluralware.shared.notify.FollowCode
 import org.foggyden.pluralware.shared.notify.Friend
 import org.foggyden.pluralware.shared.notify.InMemorySharingStore
 import org.foggyden.pluralware.shared.notify.RelayClient
@@ -97,14 +98,19 @@ class SharingViewModelTest {
     private val discordPosts = mutableListOf<Pair<DiscordWebhook.Address, String>>()
     private var discordAnswer: suspend () -> SendOutcome = { SendOutcome.Delivered }
 
+    private var watchReachable = true
+    private var testAnswer: suspend (String) -> SendOutcome? = { SendOutcome.Delivered }
+    private var loads = 0
+
     private fun viewModel(membersLoad: Boolean = true) = SharingViewModel(
         tokenStore = InMemoryTokenStore(PluralKitToken("token")),
         sharingStore = store,
         appContext = mockk<Context>(relaxed = true),
-        loadSystem = { if (membersLoad) system to listOf(alex) else error("offline") },
+        loadSystem = { loads++; if (membersLoad) system to listOf(alex) else error("offline") },
         relayClient = RelayClient.create("test"),
-        pushToWatch = { pushedToWatch += it },
+        pushToWatch = { if (watchReachable) pushedToWatch += it else error("no watch") },
         readWatchStatus = { emptySet() },
+        testFriend = { testAnswer(it) },
         relayWrites = relayWrites,
         testDiscord = { address, title -> discordPosts += address to title; discordAnswer() },
     ).also { created += it }
@@ -255,14 +261,13 @@ class SharingViewModelTest {
             discordPosts.clear()
             discordAnswer = answer
             val vm = viewModel()
-            var done = false
 
-            vm.addDiscordChannel(" $webhook ", "Server", onAdded = { done = true })
+            vm.addDiscordChannel(" $webhook ", "Server")
 
             assertEquals(listOf(DiscordWebhook.Address("123456789012345678", "tok_en") to "Sample"), discordPosts)
             val friends = store.configFlow.value.friends
             assertEquals(says, added, friends == listOf(Friend.Discord(friends.firstOrNull()?.id.orEmpty(), "Server", "123456789012345678", "tok_en")))
-            assertEquals(says, added, done)
+            assertEquals(says, added, vm.state.value.discordAdded)
             val error = vm.state.value.discordError
             if (says == null) assertNull(error) else assertTrue("$error", error!!.contains(says))
             assertFalse(vm.state.value.discordTesting)
@@ -279,8 +284,9 @@ class SharingViewModelTest {
             "https://discord.example/api/webhooks/123456789012345678/tok_en" to "isn't a Discord webhook link",
             webhook to "Remove it first",
         )) {
-            vm.addDiscordChannel(link, "", onAdded = { error("added") })
+            vm.addDiscordChannel(link, "")
 
+            assertFalse(vm.state.value.discordAdded)
             assertTrue(link, vm.state.value.discordError!!.contains(says))
         }
         assertEquals(emptyList<Any>(), discordPosts)
@@ -294,11 +300,109 @@ class SharingViewModelTest {
         discordAnswer = { reply.await() }
         val vm = viewModel()
 
-        vm.addDiscordChannel(webhook, "Server", onAdded = {})
-        vm.addDiscordChannel(webhook, "Server", onAdded = {})
+        vm.addDiscordChannel(webhook, "Server")
+        vm.addDiscordChannel(webhook, "Server")
         reply.complete(SendOutcome.Delivered)
 
         assertEquals(1, discordPosts.size)
         assertEquals(1, store.configFlow.value.friends.size)
+    }
+
+    private val follower = Friend.Private("p1", "Alex", FollowCode("Alex", "https://push.example/1", "p256dh", "auth"))
+    private val newCode = FollowCode("Al", "https://push.example/2", "p256dh2", "auth2")
+
+    private fun withFollower() = runBlocking {
+        store.set(store.configFlow.value.copy(friends = listOf(follower, Friend.Simple("s1", "Kit", "pw_kit"))))
+    }
+
+    @Test
+    fun `a new follow code keeps their name and place, under a new id that no mark applies to`() {
+        withFollower()
+        runBlocking {
+            store.markGone(setOf("p1"), 1)
+            store.setPeerGone(mapOf("p1" to 1L))
+            store.recordSends(mapOf("p1" to "HTTP 500"), emptySet())
+        }
+        val vm = viewModel()
+
+        assertTrue(vm.replaceFollowCode("p1", "here: ${newCode.encode()}"))
+
+        val friends = store.configFlow.value.friends
+        val replaced = friends.first() as Friend.Private
+        assertEquals("Alex" to newCode, replaced.label to replaced.followCode)
+        assertFalse(replaced.id == "p1")
+        assertEquals(2, friends.size)
+        assertEquals(emptySet<String>(), vm.gone.value)
+        assertEquals(emptyMap<String, String>(), vm.failures.value)
+    }
+
+    @Test
+    fun `something that isn't a follow code changes nothing and says so`() {
+        withFollower()
+        val vm = viewModel()
+
+        assertFalse(vm.replaceFollowCode("p1", "hello"))
+
+        assertEquals(follower, store.configFlow.value.friends.first())
+        assertEquals("That isn't a PluralWare follow code.", vm.state.value.followCodeError)
+        vm.forgetFormState()
+        assertNull(vm.state.value.followCodeError)
+    }
+
+    @Test
+    fun `renaming keeps everything else, and a blank name is refused`() {
+        withFollower()
+        val vm = viewModel()
+
+        vm.rename("p1", "  ")
+        assertEquals(follower, store.configFlow.value.friends.first())
+
+        vm.rename("p1", " Lee ")
+        assertEquals(follower.copy(label = "Lee"), store.configFlow.value.friends.first())
+    }
+
+    @Test
+    fun `a failed push to the watch is told until a retry gets through`() {
+        watchReachable = false
+        val vm = viewModel()
+
+        vm.setTitle("New title")
+        eventually("behind") { vm.state.value.watchBehind }
+
+        watchReachable = true
+        vm.retryWatch()
+
+        eventually("caught up") { !vm.state.value.watchBehind }
+        assertEquals("New title", pushedToWatch.last().title)
+    }
+
+    @Test
+    fun `a test shows that it's going, then how it went, and a delivery clears what was reported`() {
+        val reply = kotlinx.coroutines.CompletableDeferred<SendOutcome>()
+        var asked = 0
+        testAnswer = { asked++; reply.await() }
+        val vm = viewModel()
+
+        vm.sendTest("s1")
+        vm.sendTest("s1")
+        assertEquals(setOf("s1"), vm.state.value.testing)
+        reply.complete(SendOutcome.Delivered)
+
+        assertEquals(1, asked)
+        assertEquals(emptySet<String>(), vm.state.value.testing)
+        assertEquals(SendOutcome.Delivered, vm.state.value.testResults["s1"])
+    }
+
+    @Test
+    fun `opening Settings again reloads and retries old relays, unless it's still loading`() {
+        val vm = viewModel()
+        eventually("initial sync") { puts.size == 1 }
+        val before = loads
+        runBlocking { store.addOrphan(store.configFlow.value.relay!!.copy(url = relayServer.url("/old/").toString())) }
+
+        vm.opened()
+
+        assertEquals(before + 1, loads)
+        eventually("the old relay cleared") { store.orphanedRelays.value.isEmpty() }
     }
 }
