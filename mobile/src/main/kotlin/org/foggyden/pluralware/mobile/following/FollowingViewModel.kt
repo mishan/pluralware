@@ -33,7 +33,6 @@ class FollowingViewModel(
     val follows: StateFlow<List<Follow>> = store.follows
 
     private val _inviteError = MutableStateFlow<String?>(null)
-    private var saving = false
     val inviteError: StateFlow<String?> = _inviteError.asStateFlow()
 
     fun history(instance: String): Flow<List<FollowEvent>> = store.history(instance)
@@ -60,12 +59,8 @@ class FollowingViewModel(
             vapid = invite.vapid,
             myName = myName.trim().ifEmpty { "A friend" },
         )
-        // A second tap before the first has gone on to the follow's page.
-        if (saving) return false
-        saving = true
         viewModelScope.launch {
             store.upsert(follow)
-            saving = false
             onFollowed(follow.instance)
             register(activity, follow)
         }

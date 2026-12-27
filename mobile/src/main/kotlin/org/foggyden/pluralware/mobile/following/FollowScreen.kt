@@ -24,10 +24,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import org.foggyden.pluralware.mobile.ui.components.BackTopBar
@@ -37,21 +39,29 @@ import org.foggyden.pluralware.mobile.ui.components.BackTopBar
 fun FollowScreen(viewModel: FollowingViewModel, onBack: () -> Unit, onFollowed: (String) -> Unit) {
     val error by viewModel.inviteError.collectAsState()
     val activity = LocalContext.current as Activity
+    val focus = LocalFocusManager.current
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(viewModel) { viewModel.clearInviteError() }
     FollowContent(
         error = error,
         onBack = onBack,
         onFollow = { invite, myName ->
-            if (viewModel.follow(activity, invite, myName, onFollowed) && Build.VERSION.SDK_INT >= 33) {
-                askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            viewModel.follow(activity, invite, myName, onFollowed).also { followed ->
+                if (followed && Build.VERSION.SDK_INT >= 33) {
+                    // With the keyboard still up, the prompt leaves Android 16 giving every Back to the keyboard.
+                    focus.clearFocus()
+                    askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
         },
     )
 }
 
+/** [onFollow] says whether the invite was one. */
 @Composable
-internal fun FollowContent(error: String?, onBack: () -> Unit, onFollow: (invite: String, myName: String) -> Unit) {
+internal fun FollowContent(error: String?, onBack: () -> Unit, onFollow: (invite: String, myName: String) -> Boolean) {
+    // The button can still be tapped while the screen fades away: a second tap would follow twice.
+    var followed by remember { mutableStateOf(false) }
     var invite by rememberSaveable { mutableStateOf("") }
     var myName by rememberSaveable { mutableStateOf("") }
     Scaffold(topBar = { BackTopBar("Follow someone", onBack = onBack) }) { padding ->
@@ -88,7 +98,7 @@ internal fun FollowContent(error: String?, onBack: () -> Unit, onFollow: (invite
             )
             Button(
                 enabled = invite.isNotBlank(),
-                onClick = { onFollow(invite, myName) },
+                onClick = { if (!followed) followed = onFollow(invite, myName) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Follow") }
         }

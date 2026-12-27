@@ -1,0 +1,4 @@
+<resources>
+    <!-- Only what shows before Compose draws: each screen has its own top bar and colors. -->
+    <style name="Theme.PluralWare" parent="@android:style/Theme.Material.NoActionBar" />
+</resources>
