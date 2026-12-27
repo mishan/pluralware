@@ -24,7 +24,7 @@ accepted.
    Your system card: connected, expanded prompt, collapsed. Systems you follow, one card each.
    The Follow screen. `followed/{instance}` with the kept history. Per-system notification
    links. Following's own screen is removed.
-2. **Settings in sections** (phone-ui §4, slice 2). The five sections. ntfy, relay and friends on
+2. **Settings in sections** (phone-ui §4, slice 2). The four sections. ntfy, relay and friends on
    their own screens. Friend detail with rename and remove. Today's global **Who may be named**
    stays in Sharing until slice 3.
 3. **Per-friend sharing** (§16), in three branches:

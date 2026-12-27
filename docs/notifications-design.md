@@ -640,16 +640,19 @@ reads the per-friend lists.
   back on the next save.
 - **The global list:** `SharingConfig.sharedMemberUuids` becomes derived. On every save it's set
   to the intersection of all friends' lists, for old peers (16.4, 16.5). It's no longer edited
-  directly.
+  directly. Pending friends (16.3) don't count toward it, since nothing is sent to them, and with
+  no friends it's empty.
 - **Code that reads the global list today** must change:
   - `SwitchSharer` and `SwitchAnnouncer` word each friend's announcement from that friend's list.
   - `SwitchAnnouncer.correct` decides whether a correction is news per friend, by comparing that
     friend's before and after texts.
   - `RelayNameSync` re-uploads when a renamed or deleted member is in any friend's list. Otherwise
     a member named only to some friends would keep their old name at the relay.
-- **Defaults:**
-  - A new friend's list starts with every member except those private in PluralKit, as §6 does
-    for the global list.
+- **A new friend's list:**
+  - You choose, with nothing chosen for you: **Everyone except private members** (those private in
+    PluralKit) or **Only members I choose**. The friend can't be added until one is picked, whatever
+    the method. Either way the list can be adjusted before the invite goes out. Naming someone to
+    the wrong person can't be taken back, so it never happens by default (§6).
   - Members created later aren't added to anyone's list. The friend screen shows them unchecked.
 
 ### 16.2 What a friend is sent
@@ -659,24 +662,28 @@ For each friend, the front is filtered to their `named` before wording:
 - **Some of the front named:** worded as today, the rest as "someone else".
 - **Members in front, none named:** nothing is sent to that friend.
 - **Switch-out:** "Switched out" is sent; it names no one.
-- **Corrections:** the same rule applies to the corrected front, and a correction that is the same
-  text for a friend isn't sent to them.
+- **Corrections:** the same rule applies to the corrected front: a correction to a front that's all
+  hidden from a friend sends them nothing. One that is the same text for a friend isn't sent to
+  them either.
 
 Known costs of the decision to send nothing:
 - A follower's card keeps saying the last thing they were told ("Alex is fronting since 10:00")
   while hidden members front.
 - A correction whose new front is all hidden from a friend leaves their earlier, wrong text
-  standing.
+  standing until the next switch they're told about. Taking it back would hint that someone hidden
+  is fronting.
 
 The wording fixtures (§15) are unchanged; new cases cover the skip.
 
 ### 16.3 Adding a friend, and follow codes
 
 `settings/friends/add`:
-1. A name, and **Who may be named**, defaulting as in 16.1.
-2. The method: private invite, ntfy, or Discord channel. ntfy and Discord friends are saved
-   straight away, with the list.
-3. **Private:** a new friend type, `pending`, is saved with the name, the list and a new invite
+1. A name.
+2. The method: private invite, ntfy, or Discord channel. It comes before the members, since who can
+   read it bears on who you'd name.
+3. **Who may be named**, chosen as in 16.1, with a line saying how many members they may be told
+   about. ntfy and Discord friends are then saved straight away, with the list.
+4. **Private:** a new friend type, `pending`, is saved with the name, the list and a new invite
    id. The invite (QR or link) carries that id as `i`.
    - It's a type of its own, not a private friend without a code. Old watches and relays already
      skip unknown types, and nothing sends to it, counts it as sharing, or uploads it.
@@ -698,7 +705,7 @@ list that will apply.
 - **Its push address matches an existing friend:** the same as above, so a code pasted twice
   never makes two friends.
 - **No match** (an older app or page, or an `i` whose pending friend was removed): you choose
-  which pending or existing friend it answers, or make it a new friend, with the list from 16.1.
+  which pending or existing friend it answers, or make it a new friend, choosing its list as in 16.1.
 
 An invite can be forwarded, and whoever opens it can answer a pending slot. The confirmation shows
 the name they gave, so a stranger's code can be noticed and declined.
