@@ -242,6 +242,23 @@ class FrontersViewModelTest {
     }
 
     @Test
+    fun `a switch made just before the network goes is asked about once, not over and over`() = runTest {
+        coEvery { client.getCurrentFronters() } returns PreviewData.currentSwitch
+        val repository = PluralKitRepository(client)
+        FrontersViewModel(repository, InMemorySettingsStore(), clock = { now })
+        coEvery { client.registerSwitch(any()) } returns PreviewData.switchOut
+        var asked = 0
+        coEvery { client.getCurrentFronters() } coAnswers {
+            // Works in the end, or a loop would never let the test finish.
+            if (++asked < 50) throw java.io.IOException("Network unreachable") else PreviewData.switchOut
+        }
+
+        repository.registerSwitch(emptyList())
+
+        assertEquals(1, asked)
+    }
+
+    @Test
     fun `its own refresh doesn't trigger another`() = runTest {
         coEvery { client.getCurrentFronters() } returns PreviewData.currentSwitch
         val vm = viewModel()

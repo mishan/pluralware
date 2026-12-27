@@ -3,11 +3,14 @@ package org.foggyden.pluralware.wear.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,13 +54,7 @@ fun ErrorScreen(
     onRetry: (() -> Unit)? = null,
     onSignOut: (() -> Unit)? = null,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    CenteredMessage {
         Text(
             text = title,
             style = MaterialTheme.typography.title3,
@@ -89,13 +86,7 @@ fun EmptyScreen(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    CenteredMessage {
         Text(
             text = title,
             style = MaterialTheme.typography.title3,
@@ -116,4 +107,19 @@ fun EmptyScreen(
             CompactPillButton(label = actionLabel, onClick = onAction)
         }
     }
+}
+
+/** Text and buttons in the middle of the screen, scrolling when large text makes them taller than it. */
+@Composable
+internal fun CenteredMessage(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            // Clear of the round screen's top and bottom.
+            .padding(horizontal = 16.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        content = content,
+    )
 }

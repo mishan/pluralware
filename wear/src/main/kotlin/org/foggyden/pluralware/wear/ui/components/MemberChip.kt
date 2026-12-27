@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
@@ -122,7 +123,8 @@ private fun Column(member: Member, secondaryLabel: String?, modifier: Modifier) 
             text = member.displayLabel,
             style = MaterialTheme.typography.button,
             color = MaterialTheme.colors.onSurface,
-            maxLines = 1,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
         if (!secondaryLabel.isNullOrBlank()) {
             Text(
@@ -130,6 +132,7 @@ private fun Column(member: Member, secondaryLabel: String?, modifier: Modifier) 
                 style = MaterialTheme.typography.caption2,
                 color = MaterialTheme.colors.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -155,7 +158,7 @@ fun MemberBadge(member: Member, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.caption1,
             color = MaterialTheme.colors.onSurface,
             maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

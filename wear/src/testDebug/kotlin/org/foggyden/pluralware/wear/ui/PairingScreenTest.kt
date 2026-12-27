@@ -1,9 +1,14 @@
 package org.foggyden.pluralware.wear.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CompletableDeferred
 import org.foggyden.pluralware.wear.WaitingForPairingScreen
 import org.foggyden.pluralware.wear.ui.theme.PluralWareTheme
@@ -31,6 +36,20 @@ class PairingScreenTest {
 
         compose.onNodeWithText("Check your phone", substring = true).assertExists()
         compose.onNodeWithText("Open on phone").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with large text on a small watch, the button can be reached and read`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
+                PluralWareTheme { WaitingForPairingScreen(openOnPhone = { opened++; true }) }
+            }
+        }
+
+        compose.onNodeWithText("Pair with phone").assertIsDisplayed()
+        compose.onNodeWithText("Open on phone").performScrollTo().assertIsDisplayed().performClick()
+
+        assertEquals(1, opened)
     }
 
     @Test

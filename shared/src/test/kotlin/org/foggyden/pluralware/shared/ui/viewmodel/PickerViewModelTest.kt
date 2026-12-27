@@ -23,6 +23,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PickerViewModelTest {
@@ -97,13 +99,15 @@ class PickerViewModelTest {
     }
 
     @Test
-    fun `resubmitting the current fronters registers nothing`() = runTest {
+    fun `resubmitting the current fronters finishes, but registers nothing and doesn't say it did`() = runTest {
         val vm = viewModel()
+        val done = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.doneEvents.first() }
 
         vm.submitSelection()
 
+        assertTrue(done.isCompleted)
         coVerify(exactly = 0) { client.registerSwitch(any()) }
-        assertTrue(vm.state.value.confirmed)
+        assertFalse(vm.state.value.confirmed)
     }
 
     @Test
