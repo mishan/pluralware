@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.VibrationAttributes
 import android.os.VibrationAttributes.USAGE_HARDWARE_FEEDBACK
 import android.os.Vibrator
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.AccessibilityManager
@@ -26,7 +27,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -49,6 +50,7 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.CompletableDeferred
 import org.foggyden.pluralware.shared.api.PluralKitHttpException
 import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.model.Switch
@@ -78,7 +80,7 @@ import org.robolectric.shadows.ShadowPowerManager
 /** The watch's screens, driven through a fake PluralKit on a small round watch. */
 @RunWith(RobolectricTestRunner::class)
 class WatchScreensTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val m = PreviewData.members
     private val now = Instant.now()
@@ -93,6 +95,7 @@ class WatchScreensTest {
     private val registered = mutableListOf<List<String>>()
     private var failure: Exception? = null
     private var offline = false
+    private var answer: CompletableDeferred<Unit>? = null
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val owner = object : LifecycleOwner {
         val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
@@ -116,6 +119,7 @@ class WatchScreensTest {
         override suspend fun getRecentSwitches(limit: Int): List<Switch> = history.also { check() }
         override suspend fun registerSwitch(memberUuids: List<String>): Switch {
             check()
+            answer?.await()
             if (offline) throw IOException("Network unreachable")
             registered += memberUuids
             return Switch("new", now, m.filter { it.uuid in memberUuids })
@@ -377,6 +381,75 @@ class WatchScreensTest {
         assertTrue("clear of the button", history.getUnclippedBoundsInRoot().bottom <= button.top)
         history.performClick()
         assertEquals(listOf("change", "history"), events)
+    }
+
+    private var asked by mutableStateOf(true)
+
+    /** The app, with the picker asked for from the tile. */
+    private fun appFromTile() {
+        val repository = PluralKitRepository(client)
+        show { PluralWareApp(repository, InMemorySettingsStore(), onSignOut = {}, pickerAsked = asked, onPickerOpened = { asked = false }) }
+        pass(500)
+    }
+
+    @Test
+    fun `asked for during a switch, the picker finishes it and starts over with who's fronting`() {
+        appFromTile()
+        answer = CompletableDeferred()
+        pickTwo()
+        pass(5_000)
+        asked = true
+        pass(500)
+        compose.onNodeWithText("Saving…").assertIsDisplayed()
+
+        answer!!.complete(Unit)
+        pass(500)
+        assertFalse(asked)
+        pass(3_000)
+        compose.onNodeWithText("Switch").assertIsDisplayed()
+        compose.onNodeWithText("Who's fronting?").assertExists()
+    }
+
+    @Test
+    fun `asked for after a switch that didn't get through, the picker still says so`() {
+        appFromTile()
+        offline = true
+        pickTwo()
+        pass(5_500)
+        asked = true
+        pass(500)
+        assertFalse(asked)
+        compose.onNodeWithText("Not logged yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun `asked for from the tile, the picker opens over home from anywhere, and only once`() {
+        appFromTile()
+        compose.onNodeWithText("Who's fronting?").assertExists()
+        assertFalse(asked)
+
+        // Asked again, it starts over: who's fronting may have changed since.
+        compose.onNodeWithText("Deselect all").performClick()
+        row(m[0]).assertIsOff()
+        asked = true
+        pass(500)
+        row(m[0]).assertIsOn()
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        pass(500)
+        compose.onNodeWithText("Fronting now").assertIsDisplayed()
+
+        scrollTo("Recent switches")
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Recent switches").performClick()
+        pass(500)
+        asked = true
+        pass(500)
+        compose.onNodeWithText("Who's fronting?").assertExists()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        pass(500)
+        compose.onNodeWithText("Fronting now").assertExists()
     }
 
     @Test

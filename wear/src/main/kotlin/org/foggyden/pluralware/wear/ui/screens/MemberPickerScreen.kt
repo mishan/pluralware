@@ -80,12 +80,24 @@ fun MemberPickerScreen(
     repository: PluralKitRepository,
     onDone: () -> Unit,
     onSignOut: () -> Unit,
+    /** The picker was asked for with this one open: [onStartOver] with who's fronting now, or [onKept]. */
+    askedAgain: Boolean = false,
+    onStartOver: () -> Unit = {},
+    onKept: () -> Unit = {},
 ) {
     val vm: PickerViewModel = viewModel(factory = PickerViewModel.Factory(repository))
     val state by vm.state.collectAsState()
 
     LaunchedEffect(Unit) {
         vm.doneEvents.collect { onDone() }
+    }
+    LaunchedEffect(askedAgain, state.submitting, state.canUndo) {
+        when {
+            !askedAgain || state.submitting || state.canUndo -> {}
+            // A switch that didn't get through still has to be seen.
+            state.unsent != null -> onKept()
+            else -> onStartOver()
+        }
     }
     val context = LocalContext.current
     val awake = remember {

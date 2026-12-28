@@ -1,11 +1,16 @@
 package org.foggyden.pluralware.wear.screenshots
 
+import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +19,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import java.time.Clock
 import java.time.ZoneOffset
+import org.foggyden.pluralware.shared.fronter.FronterDisplay
+import org.foggyden.pluralware.shared.fronter.FronterFormatter
 import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.model.Switch
 import org.foggyden.pluralware.shared.model.SystemInfo
@@ -21,6 +28,7 @@ import org.foggyden.pluralware.shared.preview.PreviewData
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
 import org.foggyden.pluralware.shared.settings.InMemorySettingsStore
 import org.foggyden.pluralware.wear.ReadOnlyPluralKitClient
+import org.foggyden.pluralware.wear.tile.tileView
 import org.foggyden.pluralware.wear.ui.LocalClock
 import org.foggyden.pluralware.wear.ui.screens.FrontersScreen
 import org.foggyden.pluralware.wear.ui.screens.HistoryScreen
@@ -31,8 +39,12 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+
+private const val RENDER_MODE = "robolectric.pixelCopyRenderMode"
 
 /**
  * The watch screenshots the README shows: the real screens, fed [PreviewData]
@@ -95,5 +107,28 @@ class ReadmeScreenshots {
 
     @Test fun history() = shot("watch-history") {
         HistoryScreen(it, onSignOut = {})
+    }
+
+    @Test fun tile() {
+        val controller = Robolectric.buildActivity(Activity::class.java)
+        controller.get().setTheme(android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val activity = controller.setup().get()
+        val names = PreviewData.currentSwitch
+        val display = FronterDisplay(FronterFormatter.TITLE, FronterFormatter.body(names), FronterFormatter.contentDescription(names))
+        val view = tileView(activity, display, dp = 227)
+        shadowOf(Looper.getMainLooper()).idle()
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        val (x, y) = IntArray(2).also(view::getLocationInWindow)
+        // Only hardware drawing rounds the button's corners.
+        System.setProperty(RENDER_MODE, "hardware")
+        try {
+            PixelCopy.request(activity.window, Rect(x, y, x + view.width, y + view.height), bitmap, { }, Handler(Looper.getMainLooper()))
+            shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            System.clearProperty(RENDER_MODE)
+        }
+        val file = "$out/watch-tile.png"
+        File(file).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        roundOff(file)
     }
 }

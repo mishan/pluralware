@@ -60,7 +60,8 @@ They're skipped unless `-Pscreenshots=DIR` is given, which `tools/screenshots.sh
 screens' clock stopped at `PreviewData.anchor`, so they come out the same, to the pixel, on every
 run. `screenshots.yml` renders them again on every PR and fails if any differs, uploading the new
 ones; **a UI change that shows in them must commit the new pictures** (from that artifact, or by
-running the script). The watch pictures are masked to a circle in the scene itself.
+running the script). `watch-tile.png` is also the tile's preview in `:wear`'s `drawable-nodpi`: the
+script copies it there, and by hand it needs copying too. The watch pictures are masked to a circle in the scene itself.
 
 `local.properties` (git-ignored) must point `sdk.dir` at an Android SDK. Source lives under
 `src/main/kotlin/`, not `src/main/java/`.

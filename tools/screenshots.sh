@@ -14,6 +14,8 @@
 cd "$(git rev-parse --show-toplevel)"
 
 ref=docs/screenshots
+# What the watch shows of the tile when choosing one to add.
+preview=wear/src/main/res/drawable-nodpi/tile_preview.png
 if [ "${1-}" = --check ]; then
   check=1
   dir=build/screenshots
@@ -40,4 +42,7 @@ shotbox exec \
 
 if [ -n "$check" ]; then
   shotbox compare "$ref" "$dir" --diff "$dir/diff"
+  cmp "$ref/watch-tile.png" "$preview" || { echo "Copy $ref/watch-tile.png over $preview" >&2; exit 1; }
+elif [ "$dir" = "$ref" ]; then
+  cp "$ref/watch-tile.png" "$preview"
 fi

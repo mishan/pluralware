@@ -16,6 +16,7 @@ know when you switch.
   <img src="docs/screenshots/watch-home.png" width="170" alt="The watch's home screen: Alex and Dani fronting, for 2 and 5 hours, above a Switch button">
   <img src="docs/screenshots/watch-picker.png" width="170" alt="Choosing fronters on the watch, with Deselect all above the members">
   <img src="docs/screenshots/watch-history.png" width="170" alt="Recent switches on the watch">
+  <img src="docs/screenshots/watch-tile.png" width="170" alt="The watch's tile: who's fronting, above a Switch button">
 </p>
 
 It's free, open source (AGPL-3.0) and early: it's being tested with plural

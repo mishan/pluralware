@@ -90,7 +90,7 @@ object FronterSurfaces {
     }
 }
 
-private val WATCH_WORDING = FronterWording(
+internal val WATCH_WORDING = FronterWording(
     setup = FronterDisplay(
         title = FronterFormatter.TITLE,
         text = "Tap to set up",

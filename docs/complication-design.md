@@ -217,7 +217,9 @@ with `UPDATE_PERIOD_SECONDS = 0` (it never changes).
 ## 13. Fronter tile
 
 `org.foggyden.pluralware.wear.tile.FronterTileService`, a `TileService`. Shows the fronter line with a
-"Change" `CompactChip` that launches the app.
+"Switch" `CompactChip` that opens the app on its picker (`MainActivity.EXTRA_PICKER`); anywhere
+else on the tile opens the app. Before pairing the chip says "Set up", and after a rejected token
+"Reconnect"; both open the app.
 
 - **Shared source.** Asks the same `FronterSource` as the complication (section 6), so the two
   never disagree, including every fallback. The fronter line carries the full screen-reader text
@@ -232,11 +234,8 @@ with `UPDATE_PERIOD_SECONDS = 0` (it never changes).
   `FronterSurfaces.publish` pushes an immediate refresh whenever the app sees the fronter change
   (section 5).
 - **Manifest.** `BIND_TILE_PROVIDER` permission + the `androidx.wear.tiles.action.BIND_TILE_PROVIDER`
-  filter register it in the tile picker. The `PREVIEW` meta-data currently points at
-  `ic_complication` as a placeholder — replace with a real tile preview image before publishing.
-
-Follow-ups worth noting: the "Change" chip uses the default Material chip color (not branded
-amber) to keep the first cut low-risk, and the tile preview is a placeholder.
+  filter register it in the tile picker. Its `PREVIEW` picture is the README's `watch-tile.png`;
+  `tools/screenshots.sh` renders both.
 
 ## Phone widget
 
