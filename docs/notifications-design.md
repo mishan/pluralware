@@ -205,7 +205,7 @@ hosted on GitHub Pages from this repo, or self-hosted by anyone who'd rather not
 - It subscribes with `PushManager.subscribe({ userVisibleOnly: true, applicationServerKey })`. The
   browser decrypts incoming pushes, and the service worker calls `showNotification` with the system
   label as `tag`, so each switch replaces the last.
-- Followed systems live in IndexedDB. Unfollowing unsubscribes, which the sender then sees as a
+- Followed systems, and up to 100 of the latest messages from each, live in IndexedDB. Unfollowing unsubscribes, which the sender then sees as a
   `410`.
 - **iPhone and iPad** support Web Push from iOS 16.4, but only for a web app added to the Home
   Screen. The page detects this and walks the friend through adding it first.
@@ -460,6 +460,8 @@ Where the code lives:
   - Each followed system gets its own service worker registration, scoped `follow/<id>/`. A
     registration holds one push subscription bound to one VAPID key, so following several systems
     needs several registrations.
+  - `follows.js` holds the rules it shares with the apps' `Following.kt` and `FollowStatus.kt`: what
+    counts as news, and the step a follow is at. Change them together.
   - `formats.js` holds the invite and follow-code encoding. Its tests share fixture strings with
     `InvitesInteropTest.kt`, so the two sides can't drift apart.
 
