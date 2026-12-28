@@ -347,7 +347,7 @@ class SharingViewModelTest {
         assertEquals("Alex" to newCode, replaced.label to replaced.followCode)
         assertFalse(replaced.id == "p1")
         assertEquals(2, friends.size)
-        assertEquals(emptySet<String>(), vm.gone.value)
+        eventually("the marks to go") { vm.gone.value.isEmpty() }
         assertEquals(emptyMap<String, String>(), vm.failures.value)
     }
 
