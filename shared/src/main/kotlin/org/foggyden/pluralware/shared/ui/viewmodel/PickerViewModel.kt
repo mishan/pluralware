@@ -80,7 +80,11 @@ class PickerViewModel(
      */
     private suspend fun fetchMembers() = coroutineScope {
         val fetch = ++memberFetches
-        val fronters = if (_state.value.seeded) null else async { repository.refreshFronters() }
+        val fronters = if (_state.value.seeded) null else async {
+            // Or the front it's about to replace would be the one picked here.
+            repository.awaitSwitch()
+            repository.refreshFronters()
+        }
         // force=true on every picker open: this screen is the user's
         // chance to react to members they just added in PluralKit, so a
         // cached list defeats the purpose of opening it.
@@ -147,15 +151,12 @@ class PickerViewModel(
             repository.currentFronters.value?.members?.map { it.uuid }.orEmpty()
         }
         // PluralKit returns HTTP 400 if you POST a switch identical to the current
-        // fronters. Treat the user's intent as already satisfied and just flash the
-        // confirmation. The comparison is order-sensitive: re-ordering the same
+        // fronters. The user's intent is already satisfied, so just finish, without
+        // claiming a switch was logged. The comparison is order-sensitive: re-ordering the same
         // members (e.g. to change the proxy fronter) is a real change, not a no-op.
-        if (uuids == currentFronterUuids) {
-            viewModelScope.launch {
-                _state.update { it.copy(confirmed = true) }
-                delay(confirmationLingerMillis)
-                _doneEvents.emit(Unit)
-            }
+        // Unless it's that switch whose answer was lost: sent again, friends are told.
+        if (uuids == currentFronterUuids && (editing != null || !repository.isUnsettled(uuids))) {
+            viewModelScope.launch { _doneEvents.emit(Unit) }
             return
         }
         send(uuids)

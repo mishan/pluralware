@@ -121,7 +121,17 @@ class FrontersViewModel(
                     // Keep stale content visible and just stop the spinner — unless
                     // the token was rejected, which no amount of waiting fixes.
                     _state.value = if (cur is UiState.Content && !frontersResult.isUnauthorized) {
-                        UiState.Content(cur.value.copy(refreshing = false, refreshFailed = true))
+                        // A switch just made here is known even so. Left out, it would be missed, or
+                        // fetched again without pause below.
+                        val known = repository.currentFronters.value
+                        val front = if (known == cur.value.switch) {
+                            cur.value
+                        } else {
+                            val since = computeStreaks(known, emptyList(), historyCapped = false)
+                            // Whoever was already fronting has been since before this switch.
+                            FrontersState(known, since + cur.value.streaks.filterKeys(since::containsKey))
+                        }
+                        UiState.Content(front.copy(refreshing = false, refreshFailed = true))
                     } else {
                         frontersResult.toUiError("Couldn't load fronters")
                     }

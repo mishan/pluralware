@@ -1,6 +1,11 @@
 package org.foggyden.pluralware.wear.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -11,7 +16,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import org.foggyden.pluralware.shared.api.PluralKitHttpException
@@ -22,6 +32,8 @@ import org.foggyden.pluralware.shared.preview.PreviewData
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
 import org.foggyden.pluralware.shared.settings.InMemorySettingsStore
 import org.foggyden.pluralware.wear.ReadOnlyPluralKitClient
+import org.foggyden.pluralware.wear.ui.components.ErrorScreen
+import org.foggyden.pluralware.wear.ui.components.MemberChip
 import org.foggyden.pluralware.wear.ui.screens.FrontersScreen
 import org.foggyden.pluralware.wear.ui.screens.HistoryScreen
 import org.foggyden.pluralware.wear.ui.screens.MemberPickerScreen
@@ -190,5 +202,41 @@ class WatchScreensTest {
 
         compose.onNodeWithText("Sign out").performClick()
         assertEquals(listOf("signout"), events)
+    }
+
+    @Test
+    fun `a long name is shown whole, and one too long for that says it's cut`() {
+        val names = listOf("Marigold Evergreen Thistle" to false, "Marigold Evergreen-Thistledown of the Old Garden" to true)
+        var name by mutableStateOf("")
+        show { MemberChip(m[0].copy(name = name, displayName = null), onClick = {}) }
+        for ((long, cut) in names) {
+            name = long
+            compose.waitForIdle()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val text = compose.onNodeWithText(long, useUnmergedTree = true)
+            text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val last = layouts.single().run { isLineEllipsized(lineCount - 1) }
+
+            assertEquals(long, 2, layouts.single().lineCount)
+            assertEquals(long, cut, last)
+            val row = compose.onNodeWithText(long).getUnclippedBoundsInRoot()
+            val pronouns = compose.onNodeWithText(m[0].pronouns!!, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue("all of it is inside the row", text.getUnclippedBoundsInRoot().top >= row.top && pronouns.bottom <= row.bottom)
+        }
+    }
+
+    @Test
+    fun `an error with large text can be read and retried on a small watch`() {
+        show {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
+                ErrorScreen(message = "Couldn't reach PluralKit. Check your connection and try again.", onRetry = { events += "retry" })
+            }
+        }
+
+        compose.onNodeWithText("Something went wrong").assertIsDisplayed()
+        assertTrue(compose.onNodeWithText("Something went wrong").getUnclippedBoundsInRoot().top >= 0.dp)
+        compose.onNodeWithText("Retry").performScrollTo().assertIsDisplayed().performClick()
+
+        assertEquals(listOf("retry"), events)
     }
 }
