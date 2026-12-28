@@ -25,4 +25,6 @@ enum class RefreshInterval(val seconds: Int) {
 /** User-configurable app settings shared between phone and watch. */
 data class AppSettings(
     val refreshInterval: RefreshInterval = RefreshInterval.DEFAULT,
+    /** The watch's complication and tile say how many are fronting, not who. */
+    val hideNames: Boolean = false,
 )

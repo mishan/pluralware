@@ -130,6 +130,11 @@ So a request that was already in flight can't put one system's fronters on anoth
 face. The five-minute freshness window is what lets the burst of requests after a
 `publish` answer from memory instead of each surface fetching again.
 
+With **Hide names** on (the phone's settings, off by default) both say `2 fronting`, read out the
+same way. The cache keeps the names, so the setting takes effect without PluralKit: a fetch that
+takes over two seconds just then is given up for the cached line, titled `Last known`. A watch that
+can't tell what the phone last said hides them.
+
 ## 7. Tap action
 
 **Decision: tap opens the app home.** A `PendingIntent` to `MainActivity` (immutable,

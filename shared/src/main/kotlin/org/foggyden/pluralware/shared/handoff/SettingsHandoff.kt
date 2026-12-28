@@ -1,6 +1,7 @@
 package org.foggyden.pluralware.shared.handoff
 
 import android.content.Context
+import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
@@ -21,19 +22,31 @@ object SettingsHandoff {
     const val PATH = "/pluralware/settings"
 
     private const val KEY_POLL_SECONDS = "poll_seconds"
+    private const val KEY_HIDE_NAMES = "hide_names"
 
     /** Push the current settings to all paired wear nodes. */
     suspend fun push(context: Context, settings: AppSettings) {
         val request = PutDataMapRequest.create(PATH).apply {
-            dataMap.putInt(KEY_POLL_SECONDS, settings.refreshInterval.seconds)
+            write(settings, dataMap)
             setUrgent()
         }.asPutDataRequest()
         Wearable.getDataClient(context).putDataItem(request).await()
     }
 
-    /** Pull settings out of a DataItem payload, falling back to defaults. */
-    fun read(item: DataMapItem): AppSettings {
-        val seconds = item.dataMap.getInt(KEY_POLL_SECONDS, RefreshInterval.DEFAULT.seconds)
-        return AppSettings(refreshInterval = RefreshInterval.fromSeconds(seconds))
+    internal fun write(settings: AppSettings, map: DataMap) {
+        map.putInt(KEY_POLL_SECONDS, settings.refreshInterval.seconds)
+        map.putBoolean(KEY_HIDE_NAMES, settings.hideNames)
     }
+
+    /** Pull settings out of a DataItem payload, falling back to defaults. */
+    fun read(item: DataMapItem): AppSettings = read(item.dataMap)
+
+    /** Whether the phone said to hide names, or null if its app is too old to say. */
+    fun hideNames(item: DataMapItem): Boolean? =
+        item.dataMap.run { if (containsKey(KEY_HIDE_NAMES)) getBoolean(KEY_HIDE_NAMES) else null }
+
+    internal fun read(map: DataMap) = AppSettings(
+        refreshInterval = RefreshInterval.fromSeconds(map.getInt(KEY_POLL_SECONDS, RefreshInterval.DEFAULT.seconds)),
+        hideNames = map.getBoolean(KEY_HIDE_NAMES, false),
+    )
 }

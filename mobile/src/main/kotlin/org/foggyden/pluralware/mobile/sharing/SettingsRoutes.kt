@@ -86,6 +86,7 @@ fun NavGraphBuilder.settingsRoutes(
                     connected = true,
                     system = system,
                     refreshInterval = preferences.refreshInterval,
+                    hideNames = preferences.hideNames,
                     watch = watch,
                     signingOut = signingOut,
                 ),
@@ -93,6 +94,7 @@ fun NavGraphBuilder.settingsRoutes(
                     disconnect = settings::disconnect,
                     sendToWatch = settings::sendToWatch,
                     selectInterval = settings::setRefreshInterval,
+                    hideNames = settings::setHideNames,
                 ),
             )
         }

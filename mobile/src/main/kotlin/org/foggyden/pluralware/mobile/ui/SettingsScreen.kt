@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +48,7 @@ internal data class SettingsUi(
     val system: SystemInfo? = null,
     val refreshInterval: RefreshInterval = RefreshInterval.MIN_1,
     val watch: WatchState = WatchState.Unsupported,
+    val hideNames: Boolean = false,
     val signingOut: Boolean = false,
     val config: SharingConfig = SharingConfig(),
     /** Empty until they've loaded. */
@@ -62,6 +65,7 @@ internal data class SettingsActions(
     val connect: () -> Unit = {},
     val disconnect: () -> Unit = {},
     val sendToWatch: () -> Unit = {},
+    val hideNames: (Boolean) -> Unit = {},
     val selectInterval: (RefreshInterval) -> Unit = {},
     val setTitle: (String) -> Unit = {},
     val named: () -> Unit = {},
@@ -79,7 +83,7 @@ internal fun SettingsContent(ui: SettingsUi, actions: SettingsActions) {
             if (ui.connected) ConnectedRows(ui, actions) else SettingsRow("Connect", onClick = actions.connect)
         }
         // Without a token there's nothing to send a watch.
-        if (ui.connected) WatchGroup(ui.watch, actions.sendToWatch)
+        if (ui.connected) WatchGroup(ui.watch, ui.hideNames, actions)
         SharingGroup(ui, actions)
         SettingsGroup("About") {
             SettingsRow("PluralWare ${BuildConfig.VERSION_NAME}")
@@ -178,7 +182,7 @@ private fun ConnectedRows(ui: SettingsUi, actions: SettingsActions) {
  * nothing here: the app is complete without a watch.
  */
 @Composable
-private fun WatchGroup(watch: WatchState, onSend: () -> Unit) {
+private fun WatchGroup(watch: WatchState, hideNames: Boolean, actions: SettingsActions) {
     val (message, action) = when (watch) {
         WatchState.Checking, WatchState.Unsupported -> return
         is WatchState.NotConnected -> if (watch.queued) {
@@ -195,7 +199,14 @@ private fun WatchGroup(watch: WatchState, onSend: () -> Unit) {
     val failed = watch is WatchState.Failed
     SettingsGroup("Watch") {
         SettingsRow(if (failed) "Sending didn't work" else message, error = message.takeIf { failed }) {
-            if (action != null) TextButton(onClick = onSend) { Text(action) }
+            if (action != null) TextButton(onClick = actions.sendToWatch) { Text(action) }
+        }
+        SettingsRow(
+            "Hide names",
+            second = "The watch face and tile say how many are fronting, not who. The watch app still shows names.",
+            modifier = Modifier.toggleable(value = hideNames, role = Role.Switch, onValueChange = actions.hideNames),
+        ) {
+            Switch(checked = hideNames, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
         }
     }
 }

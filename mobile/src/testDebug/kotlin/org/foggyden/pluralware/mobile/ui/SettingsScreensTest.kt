@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -48,6 +50,7 @@ class SettingsScreensTest {
                         connect = { events += "connect" },
                         disconnect = { events += "disconnect" },
                         sendToWatch = { events += "send" },
+                        hideNames = { events += "hide:$it" },
                         selectInterval = { events += "interval:$it" },
                         setTitle = { events += "title:$it" },
                         named = { events += "named" },
@@ -197,7 +200,7 @@ class SettingsScreensTest {
     fun `a phone without Wear OS shows nothing about watches`() {
         show(SettingsUi(watch = WatchState.Unsupported))
 
-        absent("Watch", "Send to watch")
+        absent("Watch", "Send to watch", "Hide names")
     }
 
     @Test
@@ -220,6 +223,15 @@ class SettingsScreensTest {
                 assertEquals("$state", listOf("send"), events)
             }
         }
+    }
+
+    @Test
+    fun `names on the watch face can be hidden and shown, connected or not`() {
+        show(SettingsUi(watch = WatchState.NotConnected()))
+        compose.onNodeWithText("Hide names").performScrollTo().assertIsOff().performClick()
+        ui = SettingsUi(watch = WatchState.Connected("Pixel Watch"), hideNames = true)
+        compose.onNodeWithText("Hide names").performScrollTo().assertIsOn().performClick()
+        assertEquals(listOf("hide:true", "hide:false"), events)
     }
 
     private data class WatchCard(val state: WatchState, val message: String, val button: String?)

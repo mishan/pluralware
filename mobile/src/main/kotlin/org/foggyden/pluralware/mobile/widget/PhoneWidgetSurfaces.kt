@@ -160,7 +160,7 @@ object PhoneWidgetSurfaces {
         val token: suspend () -> PluralKitToken? = { withContext(Dispatchers.IO) { EncryptedTokenStore.get(appContext) }.getToken() }
         val cache = LastFronterStore.get(appContext)
         return WidgetSurfaces(
-            source = FronterSource(token, ::repositoryFor, cache, PHONE_WORDING),
+            source = FronterSource(token, ::repositoryFor, cache, PHONE_WORDING, hideNames = { false }),
             token = token,
             cache = cache,
             hasWidgets = { GlanceAppWidgetManager(appContext).getGlanceIds(FronterWidget::class.java).isNotEmpty() },

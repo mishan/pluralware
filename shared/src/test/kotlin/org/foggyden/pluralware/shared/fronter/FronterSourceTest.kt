@@ -3,7 +3,11 @@ package org.foggyden.pluralware.shared.fronter
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.foggyden.pluralware.shared.api.PluralKitClient
 import org.foggyden.pluralware.shared.api.PluralKitHttpException
@@ -21,12 +25,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class FronterSourceTest {
 
     private val client = mockk<PluralKitClient>()
     private val cache = InMemoryLastFronterCache()
     private var token: PluralKitToken? = PluralKitToken("token")
     private var now = 10_000_000L
+    private var hidden = false
 
     private val wording = FronterWording(
         setup = FronterDisplay("Fronter", "Set up", "Not set up yet."),
@@ -39,6 +45,7 @@ class FronterSourceTest {
         cache = cache,
         wording = wording,
         clock = { now },
+        hideNames = { hidden },
     )
 
     private val cachedAlex = LastFronter(
@@ -81,6 +88,63 @@ class FronterSourceTest {
         val lastKnown = source.current()
 
         assertEquals(listOf(names, names, names), listOf(fetched.names, cached.names, lastKnown.names))
+    }
+
+    @Test
+    fun `with names hidden, no part of an answer has one, and they're back at once when shown again`() = runTest {
+        hidden = true
+        val who = PreviewData.currentSwitch
+        coEvery { client.getCurrentFronters() } returns who
+        val fetched = source.current()
+        val cached = source.current()
+        now += FronterSource.FRESH_FOR_MILLIS
+        coEvery { client.getCurrentFronters() } throws IOException("offline")
+        val lastKnown = source.current()
+
+        for (display in listOf(fetched, cached, lastKnown)) {
+            assertEquals("2 fronting", display.text)
+            assertEquals(who.timestamp, display.since)
+            for (name in who.members.map { it.displayLabel }) assertFalse("$display", name in display.toString())
+        }
+        assertEquals("Last known. 2 fronting", lastKnown.description)
+        hidden = false
+        assertEquals("Fronting: Alex, Dani", source.current().text)
+    }
+
+    @Test
+    fun `with names hidden, a line cached before names were kept with it doesn't show them`() = runTest {
+        hidden = true
+        cache.set(cachedAlex)
+        assertEquals(FronterDisplay("Fronter", "Fronting", "Fronting"), source.current())
+    }
+
+    @Test
+    fun `in a hurry, a fetch that hangs is given up for the cached line, however old or expired`() = runTest {
+        coEvery { client.getCurrentFronters() } coAnswers { awaitCancellation() }
+        for (fetched in listOf(0L, now - 10 * FronterSource.FRESH_FOR_MILLIS)) {
+            cache.set(cachedAlex.copy(fetchedAtEpochMillis = fetched))
+            source.hurry()
+            val before = currentTime
+            assertEquals("Last known", source.current().title)
+            assertEquals(2_000, currentTime - before)
+        }
+
+        // One that's quick enough still wins, and later ones have all the time they need.
+        coEvery { client.getCurrentFronters() } coAnswers { delay(1_000); PreviewData.switchOut }
+        assertEquals("Switched out", source.current().text)
+        now += FronterSource.FRESH_FOR_MILLIS
+        coEvery { client.getCurrentFronters() } coAnswers { delay(20_000); PreviewData.currentSwitch }
+        assertEquals("Fronting: Alex, Dani", source.current().text)
+    }
+
+    @Test
+    fun `with names hidden, nobody fronting still says so`() = runTest {
+        hidden = true
+        for ((switch, text) in listOf(null to "No switches yet", PreviewData.switchOut to "Switched out")) {
+            cache.clear()
+            coEvery { client.getCurrentFronters() } returns switch
+            assertEquals(text, source.current().text)
+        }
     }
 
     @Test

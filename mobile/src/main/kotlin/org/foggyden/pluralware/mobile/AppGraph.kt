@@ -104,6 +104,8 @@ class AppGraph private constructor(context: Context) {
     )
 
     init {
+        // In case a change never got to the watch. The same settings again cost nothing.
+        watchLink.settingsChanged()
         scope.launch { PhoneWidgetSurfaces.get(appContext).followToken(tokenStore.tokenFlow) }
         // Whoever has connected once is offered it in full when they're signed out.
         scope.launch { tokenStore.tokenFlow.filterNotNull().collect { connectPrompt.setDismissed(false) } }

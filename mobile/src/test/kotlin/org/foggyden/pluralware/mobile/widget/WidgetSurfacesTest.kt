@@ -48,6 +48,7 @@ class WidgetSurfacesTest {
             repositoryFor = { PluralKitRepository(client) },
             cache = cache,
             wording = FronterWording(FronterDisplay("Fronter", "Set up", "-"), FronterDisplay("Fronter", "Sign in", "-")),
+            hideNames = { false },
         ),
         token = { tokens.value },
         cache = cache,
@@ -125,7 +126,7 @@ class WidgetSurfacesTest {
     fun `widgets that fail to update don't stop the next update`() = runTest {
         var failing = true
         val surfaces = WidgetSurfaces(
-            source = FronterSource({ tokens.value }, { PluralKitRepository(client) }, cache, FronterWording(FronterDisplay("", "", ""), FronterDisplay("", "", ""))),
+            source = FronterSource({ tokens.value }, { PluralKitRepository(client) }, cache, FronterWording(FronterDisplay("", "", ""), FronterDisplay("", "", "")), { false }),
             token = { tokens.value },
             cache = cache,
             hasWidgets = { true },

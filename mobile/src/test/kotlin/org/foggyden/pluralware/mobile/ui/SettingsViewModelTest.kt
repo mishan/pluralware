@@ -2,9 +2,12 @@ package org.foggyden.pluralware.mobile.ui
 
 import io.mockk.coEvery
 import io.mockk.mockk
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -18,6 +21,7 @@ import org.foggyden.pluralware.shared.repository.InMemoryTokenStore
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
 import org.foggyden.pluralware.shared.settings.InMemorySettingsStore
 import org.foggyden.pluralware.shared.settings.RefreshInterval
+import org.foggyden.pluralware.shared.settings.SettingsStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -72,6 +76,33 @@ class SettingsViewModelTest {
         coEvery { client.getOwnSystem() } throws java.io.IOException("offline")
 
         assertNull(viewModel().system.value)
+    }
+
+    @Test
+    fun `hiding names is sent though the screen is left while it's saved`() {
+        coEvery { client.getOwnSystem() } returns system
+        val saving = CompletableDeferred<Unit>()
+        val slow = object : SettingsStore by settings {
+            override suspend fun setHideNames(hide: Boolean) = saving.await().also { settings.setHideNames(hide) }
+        }
+        val vm = SettingsViewModel(PluralKitRepository(client), slow, tokens, watchLink, {}, MutableStateFlow(false))
+        vm.setHideNames(true)
+
+        vm.viewModelScope.cancel()
+        assertEquals(0, settingsPushes)
+        saving.complete(Unit)
+
+        assertEquals(1, settingsPushes)
+    }
+
+    @Test
+    fun `hiding names is saved and sent to the watch`() {
+        coEvery { client.getOwnSystem() } returns system
+
+        viewModel().setHideNames(true)
+
+        assertEquals(true, settings.settingsFlow.value.hideNames)
+        assertEquals(1, settingsPushes)
     }
 
     @Test
