@@ -62,14 +62,20 @@ class FrontersViewModelTest {
     }
 
     @Test
-    fun `other refresh failures keep the stale content`() = runTest {
+    fun `other refresh failures keep the stale content, and say so until one works`() = runTest {
         coEvery { client.getCurrentFronters() } returns PreviewData.currentSwitch
         val vm = viewModel()
 
         coEvery { client.getCurrentFronters() } throws PluralKitHttpException(502, "Bad Gateway")
         vm.refresh()
 
-        assertTrue(vm.state.value is UiState.Content)
+        val stale = (vm.state.value as UiState.Content).value
+        assertEquals(PreviewData.currentSwitch, stale.switch)
+        assertTrue(stale.refreshFailed)
+
+        coEvery { client.getCurrentFronters() } returns PreviewData.currentSwitch
+        vm.refresh()
+        assertFalse((vm.state.value as UiState.Content).value.refreshFailed)
     }
 
     @Test
@@ -137,14 +143,30 @@ class FrontersViewModelTest {
 
     @Test
     fun `a first load that fails shows an error, and retry recovers`() = runTest {
-        coEvery { client.getCurrentFronters() } throws java.io.IOException("offline")
+        coEvery { client.getCurrentFronters() } throws java.io.IOException("Unable to resolve host \"api.pluralkit.me\"")
         val vm = viewModel()
-        assertTrue(vm.state.value is UiState.Error)
+        assertEquals(
+            UiState.Error("Couldn't reach PluralKit. Check your connection and try again."),
+            vm.state.value,
+        )
 
         coEvery { client.getCurrentFronters() } returns PreviewData.currentSwitch
         vm.load()
 
         assertTrue(vm.state.value is UiState.Content)
+    }
+
+    @Test
+    fun `an error is worded for a person`() = runTest {
+        for ((error, words) in listOf(
+            PluralKitHttpException(502, "Bad Gateway") to "PluralKit is having trouble. Try again in a minute.",
+            PluralKitHttpException(403, "System is private.") to "System is private.",
+            PluralKitHttpException(403, "") to "Couldn't load fronters",
+            IllegalArgumentException("Unexpected JSON token at offset 0") to "Couldn't load fronters",
+        )) {
+            coEvery { client.getCurrentFronters() } throws error
+            assertEquals(UiState.Error(words), viewModel().state.value)
+        }
     }
 
     @Test

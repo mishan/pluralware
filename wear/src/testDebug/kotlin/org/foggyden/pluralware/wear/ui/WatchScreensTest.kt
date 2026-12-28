@@ -22,10 +22,13 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -63,6 +66,7 @@ import org.foggyden.pluralware.wear.ui.theme.PluralWareTheme
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -78,8 +82,8 @@ class WatchScreensTest {
 
     private val m = PreviewData.members
     private val now = Instant.now()
-    private val current = Switch("now", now.minus(45, ChronoUnit.MINUTES), listOf(m[0], m[3]))
-    private val history = listOf(
+    private var current = Switch("now", now.minus(45, ChronoUnit.MINUTES), listOf(m[0], m[3]))
+    private var history = listOf(
         current,
         Switch("s2", now.minus(3, ChronoUnit.HOURS), listOf(m[1])),
         Switch("s3", now.minus(2, ChronoUnit.DAYS), listOf(m[2], m[4], m[5])),
@@ -87,7 +91,7 @@ class WatchScreensTest {
     )
 
     private val registered = mutableListOf<List<String>>()
-    private var unauthorized = false
+    private var failure: Exception? = null
     private var offline = false
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val owner = object : LifecycleOwner {
@@ -104,7 +108,7 @@ class WatchScreensTest {
 
     private val client = object : ReadOnlyPluralKitClient() {
         private fun check() {
-            if (unauthorized) throw PluralKitHttpException(401, "Unauthorized")
+            failure?.let { throw it }
         }
         override suspend fun getOwnSystem(): SystemInfo = PreviewData.system
         override suspend fun getOwnMembers(): List<Member> = m.also { check() }
@@ -158,8 +162,8 @@ class WatchScreensTest {
         compose.onNodeWithText("Switch").assertIsDisplayed()
         val button = compose.onNodeWithText("Switch").getUnclippedBoundsInRoot()
 
-        scrollTo(m.last().name)
-        compose.onNode(hasScrollAction()).performTouchInput { repeat(4) { swipeUp() } }
+        // From the bottom edge, on the button.
+        compose.onNode(hasScrollAction()).performTouchInput { repeat(6) { swipeUp() } }
         compose.waitForIdle()
 
         assertEquals(button, compose.onNodeWithText("Switch").getUnclippedBoundsInRoot())
@@ -345,8 +349,7 @@ class WatchScreensTest {
         assertTrue(registered.isEmpty())
     }
 
-    @Test
-    fun `home shows the fronters and opens the picker and history`() {
+    private fun home() {
         show {
             FrontersScreen(
                 repository = PluralKitRepository(client),
@@ -356,27 +359,81 @@ class WatchScreensTest {
                 onSignOut = { events += "signout" },
             )
         }
+        pass(500)
+    }
 
-        compose.onNodeWithText(m[0].name).assertIsDisplayed()
-        scrollTo("Change fronter")
-        compose.onNodeWithText("Change fronter").performClick()
-        scrollTo("Recent switches")
-        compose.onNodeWithText("Recent switches").performClick()
+    @Test
+    fun `home opens the picker and history, with switch in view wherever it's scrolled`() {
+        home()
+
+        val button = compose.onNodeWithText("Switch").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(compose.onNodeWithText(m[0].name).getUnclippedBoundsInRoot().bottom <= button.top)
+        compose.onNodeWithText("Switch").performClick()
+
+        compose.onNode(hasScrollAction()).performTouchInput { repeat(4) { swipeUp() } }
+        compose.waitForIdle()
+        assertEquals(button, compose.onNodeWithText("Switch").getUnclippedBoundsInRoot())
+        val history = compose.onNodeWithText("Recent switches")
+        assertTrue("clear of the button", history.getUnclippedBoundsInRoot().bottom <= button.top)
+        history.performClick()
         assertEquals(listOf("change", "history"), events)
     }
 
     @Test
-    fun `a rejected token offers sign-out instead of retry`() {
-        unauthorized = true
-        show {
-            FrontersScreen(
-                repository = PluralKitRepository(client),
-                settingsStore = InMemorySettingsStore(),
-                onChangeFronter = {},
-                onOpenHistory = {},
-                onSignOut = { events += "signout" },
-            )
+    fun `switch takes a tap while the list is still moving`() {
+        current = current.copy(members = m)
+        home()
+        compose.mainClock.autoAdvance = false
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp(durationMillis = 60) }
+        val rows = { m.map { compose.onAllNodesWithText(it.name).fetchSemanticsNodes().firstOrNull()?.positionInRoot } }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        val before = rows()
+        compose.mainClock.advanceTimeByFrame()
+        assertNotEquals("still moving", before, rows())
+
+        compose.onNodeWithText("Switch").performClick()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(listOf("change"), events)
+    }
+
+    @Test
+    fun `each fronter's row says how long they've fronted, however long their pronouns`() {
+        current = current.copy(members = listOf(m[0].copy(pronouns = "she/her or they/them, whichever comes first"), m[3].copy(pronouns = null)))
+        history = listOf(current, Switch("before", now.minus(3, ChronoUnit.HOURS), listOf(m[3])))
+        home()
+
+        for ((member, duration) in listOf(m[0] to " · 45m", m[3] to "3h")) {
+            scrollTo(member.name)
+            val row = compose.onNodeWithText(member.name).assert(hasContentDescription("fronting for", substring = true)).getUnclippedBoundsInRoot()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val text = compose.onNodeWithText(duration, useUnmergedTree = true)
+            text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertFalse(duration, layouts.single().hasVisualOverflow)
+            assertTrue(duration, text.getUnclippedBoundsInRoot().right <= row.right)
         }
+    }
+
+    @Test
+    fun `a failed refresh keeps the fronters and says so, until one works`() {
+        home()
+        failure = IOException("Unable to resolve host")
+        compose.onNodeWithContentDescription("Refresh").performClick()
+        pass(0)
+        compose.onNodeWithText("Couldn't refresh").assertIsDisplayed()
+        compose.onNodeWithText(m[0].name).assertIsDisplayed()
+
+        failure = null
+        compose.onNodeWithContentDescription("Refresh").performClick()
+        pass(0)
+        compose.onNodeWithText("Couldn't refresh").assertDoesNotExist()
+        compose.onNodeWithText("Fronting now").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a rejected token offers sign-out instead of retry`() {
+        failure = PluralKitHttpException(401, "Unauthorized")
+        home()
 
         compose.onNodeWithText("Sign out").performClick()
         assertEquals(listOf("signout"), events)

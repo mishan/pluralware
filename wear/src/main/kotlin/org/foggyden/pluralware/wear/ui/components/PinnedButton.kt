@@ -3,6 +3,12 @@ package org.foggyden.pluralware.wear.ui.components
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +35,8 @@ internal val PinnedButtonRoom = 64.dp
 
 /**
  * A screen's main action, along the bottom edge whatever is scrolled above it. The round
- * screen cuts its lower corners off, so the label sits a little above its middle.
+ * screen cuts its lower corners off, so the label sits a little above its middle. A swipe
+ * that starts on it moves [scrolls], what it covers.
  */
 @Composable
 internal fun BoxScope.PinnedButton(
@@ -38,6 +45,7 @@ internal fun BoxScope.PinnedButton(
     enabled: Boolean = true,
     color: Color = MaterialTheme.colors.primary,
     onColor: Color = MaterialTheme.colors.onPrimary,
+    scrolls: ScrollableState? = null,
 ) {
     val shown = remember { SystemClock.uptimeMillis() }
     Box(
@@ -55,6 +63,7 @@ internal fun BoxScope.PinnedButton(
                 .height(52.dp)
                 .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                 .background(if (enabled) color else MaterialTheme.colors.surface)
+                .then(if (scrolls != null) Modifier.dragging(scrolls) else Modifier)
                 .clickable(enabled = enabled, role = Role.Button) {
                     if (SystemClock.uptimeMillis() - shown >= DOUBLE_TAP_MILLIS) onClick()
                 }
@@ -64,4 +73,16 @@ internal fun BoxScope.PinnedButton(
             Text(label, style = MaterialTheme.typography.button, color = if (enabled) onColor else MaterialTheme.colors.onSurfaceVariant, maxLines = 1)
         }
     }
+}
+
+/** Not `scrollable`, which takes a tap made while the list still moves as a wish to stop it. */
+@Composable
+private fun Modifier.dragging(list: ScrollableState): Modifier {
+    val fling = ScrollableDefaults.flingBehavior()
+    return draggable(
+        rememberDraggableState { list.dispatchRawDelta(-it) },
+        Orientation.Vertical,
+        onDragStarted = { list.stopScroll() },
+        onDragStopped = { velocity -> list.scroll { with(fling) { performFling(-velocity) } } },
+    )
 }

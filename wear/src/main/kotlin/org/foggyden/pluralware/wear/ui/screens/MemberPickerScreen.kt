@@ -211,7 +211,7 @@ private fun PickerContent(
         PositionIndicator(scalingLazyListState = listState)
         // With nobody picked it switches out; the countdown says so while it can still be undone.
         key(state.canUndo) {
-            PinnedButton(if (state.submitting) "Saving…" else "Switch", onClick = onConfirm, enabled = !state.submitting)
+            PinnedButton(if (state.submitting) "Saving…" else "Switch", onClick = onConfirm, enabled = !state.submitting, scrolls = listState)
         }
     }
 }

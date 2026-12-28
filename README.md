@@ -13,7 +13,7 @@ know when you switch.
   <img src="docs/screenshots/phone-history.png" width="200" alt="Recent switches on the phone, with how long ago and when">
 </p>
 <p align="center">
-  <img src="docs/screenshots/watch-home.png" width="170" alt="The watch's home screen: Alex and Dani currently fronting, since 2 hours ago">
+  <img src="docs/screenshots/watch-home.png" width="170" alt="The watch's home screen: Alex and Dani fronting, for 2 and 5 hours, above a Switch button">
   <img src="docs/screenshots/watch-picker.png" width="170" alt="Choosing fronters on the watch, with Deselect all above the members">
   <img src="docs/screenshots/watch-history.png" width="170" alt="Recent switches on the watch">
 </p>

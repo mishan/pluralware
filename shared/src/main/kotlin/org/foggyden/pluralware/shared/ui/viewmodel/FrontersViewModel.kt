@@ -131,7 +131,7 @@ class FrontersViewModel(
                             // Whoever was already fronting has been since before this switch.
                             FrontersState(known, since + cur.value.streaks.filterKeys(since::containsKey))
                         }
-                        UiState.Content(front.copy(refreshing = false))
+                        UiState.Content(front.copy(refreshing = false, refreshFailed = true))
                     } else {
                         frontersResult.toUiError("Couldn't load fronters")
                     }
