@@ -24,7 +24,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -60,8 +59,6 @@ fun FollowScreen(viewModel: FollowingViewModel, onBack: () -> Unit, onFollowed: 
 /** [onFollow] says whether the invite was one. */
 @Composable
 internal fun FollowContent(error: String?, onBack: () -> Unit, onFollow: (invite: String, myName: String) -> Boolean) {
-    // The button can still be tapped while the screen fades away: a second tap would follow twice.
-    var followed by remember { mutableStateOf(false) }
     var invite by rememberSaveable { mutableStateOf("") }
     var myName by rememberSaveable { mutableStateOf("") }
     Scaffold(topBar = { BackTopBar("Follow someone", onBack = onBack) }) { padding ->
@@ -98,7 +95,8 @@ internal fun FollowContent(error: String?, onBack: () -> Unit, onFollow: (invite
             )
             Button(
                 enabled = invite.isNotBlank(),
-                onClick = { if (!followed) followed = onFollow(invite, myName) },
+                // Cleared at once: a second tap as the screen fades away, or after a rotation, would follow twice.
+                onClick = { if (invite.isNotBlank() && onFollow(invite, myName)) invite = "" },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Follow") }
         }

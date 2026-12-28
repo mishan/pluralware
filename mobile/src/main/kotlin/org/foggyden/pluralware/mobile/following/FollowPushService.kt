@@ -52,7 +52,7 @@ open class FollowPushService : PushService() {
         // could come from anyone who learned the endpoint.
         if (!message.decrypted) return@runBlocking
         val payload = SwitchPayload.fromBytes(message.content) ?: return@runBlocking
-        val latest = store.received(instance, FollowEvent(payload.text, payload.switchedAt, System.currentTimeMillis()))
+        val latest = store.received(instance, FollowEvent(payload.text, payload.switchedAt, System.currentTimeMillis(), payload.id))
         if (latest) FollowNotifications.show(applicationContext, instance, payload)
     }
 

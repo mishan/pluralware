@@ -3,12 +3,14 @@ package org.foggyden.pluralware.mobile.following
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.foggyden.pluralware.shared.notify.EncryptedFollowingStore
 import org.foggyden.pluralware.shared.notify.Follow
 import org.foggyden.pluralware.shared.notify.FollowingStore
 import org.foggyden.pluralware.shared.notify.SwitchPayload
+import org.foggyden.pluralware.shared.preview.PreviewData
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -56,6 +58,27 @@ class FollowPushServiceTest {
             assertEquals("after $text", listOf(service.store.follows.value.single().lastText), shown())
         }
         assertEquals("Correction: Cam is fronting", shown().single())
+    }
+
+    @Test
+    fun `a switch fixed to someone, away and back again shows each fix, and a repeat of one changes nothing`() {
+        val front = PreviewData.currentSwitch
+        fun fix(who: Int) = SwitchPayload.correction(
+            "The Orchard", front.copy(members = listOf(PreviewData.members[who])), PreviewData.members.map { it.uuid }.toSet(), Instant.EPOCH,
+        )
+        fun deliver(payload: SwitchPayload) = service.onMessage(PushMessage(payload.toBytes(), true), "a")
+        // The first from an app too old to give it an id.
+        val fixes = listOf(fix(1).copy(id = null), fix(0), fix(1))
+
+        for ((i, new) in fixes.withIndex()) {
+            deliver(new)
+            // The push service sending any of them again.
+            for (again in fixes.take(i + 1)) {
+                deliver(again)
+                assertEquals(new.text, service.store.follows.value.single().lastText)
+            }
+        }
+        assertEquals(fixes.reversed().map { it.text }, history())
     }
 
     @Test

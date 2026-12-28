@@ -123,6 +123,9 @@ The plaintext is small JSON:
 { "v": 1, "system": "<label>", "text": "Alex and Bea are fronting", "switchedAt": "2026-09-27T14:02:00Z" }
 ```
 
+A correction also has an `"id"`, so that a receiver can tell one from an equal one before it (a switch
+fixed to someone, away and back again) and from the same one delivered twice.
+
 - **Padded** to a fixed size bucket (512 bytes, or the next bucket up for unusually long names)
   before encryption, so the ciphertext's length doesn't give away how many names are in it.
 - **TTL of 12 hours.** A friend whose device is offline still gets the latest switch when it
