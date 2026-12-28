@@ -242,6 +242,23 @@ class FrontersViewModelTest {
     }
 
     @Test
+    fun `someone joining just before the network goes doesn't restart how long the others have fronted`() = runTest {
+        val alone = PreviewData.currentSwitch.copy(members = PreviewData.members.take(1))
+        val joined = alone.copy(uuid = "joined", members = PreviewData.members.take(2), timestamp = alone.timestamp.plusSeconds(60))
+        coEvery { client.getCurrentFronters() } returns alone
+        coEvery { client.registerSwitch(any()) } returns joined
+        val repository = PluralKitRepository(client)
+        val vm = FrontersViewModel(repository, InMemorySettingsStore(), clock = { now })
+        coEvery { client.getCurrentFronters() } throws java.io.IOException("Network unreachable")
+
+        repository.registerSwitch(joined.members.map { it.uuid })
+
+        val shown = (vm.state.value as UiState.Content).value
+        assertEquals(joined, shown.switch)
+        assertEquals(listOf(alone.timestamp, joined.timestamp), joined.members.map { shown.streaks.getValue(it.uuid).since })
+    }
+
+    @Test
     fun `a switch made just before the network goes is shown, and asked about once`() = runTest {
         coEvery { client.getCurrentFronters() } returns PreviewData.currentSwitch
         val repository = PluralKitRepository(client)
