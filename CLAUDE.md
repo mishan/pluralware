@@ -210,6 +210,8 @@ The `PluralKitRepository` is threaded down through composables manually (no DI f
 screen has a ViewModel constructed via an inner `Factory` that takes the repository; all screens
 have loading/error/empty states with retry. Theme is custom (PluralKit amber, AMOLED-black
 background); member colors render as a leading identity stripe on each chip; timestamps are relative.
+With the wrist down, `DimmingApp` shows only the time: from Wear OS 6 the app stays resumed on a dimmed
+screen. Anything in a window of its own (a `Dialog`) needs `HiddenWhenDimmed` too.
 
 `FrontersViewModel` walks switch history to compute each fronter's continuous-front "streak"; if
 history hits the fetch limit, the streak is marked truncated (`>` uncertainty marker).

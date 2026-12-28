@@ -51,9 +51,9 @@ import org.foggyden.pluralware.shared.session.SessionHolder
 import org.foggyden.pluralware.shared.settings.LocalSettingsStore
 import org.foggyden.pluralware.shared.settings.SettingsStore
 import org.foggyden.pluralware.wear.complication.FronterSurfaces
+import org.foggyden.pluralware.wear.ui.DimmingApp
 import org.foggyden.pluralware.wear.ui.PluralWareApp
 import org.foggyden.pluralware.wear.ui.components.CenteredMessage
-import org.foggyden.pluralware.wear.ui.theme.PluralWareTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -87,33 +87,35 @@ class MainActivity : ComponentActivity() {
             val token by tokenStore.tokenFlow.collectAsState()
             val scope = rememberCoroutineScope()
             val sessions: SessionHolder = viewModel()
-            when (val t = token) {
-                null -> {
-                    SideEffect {
-                        sessions.end()
-                        pickerAsked = false
+            DimmingApp {
+                when (val t = token) {
+                    null -> {
+                        SideEffect {
+                            sessions.end()
+                            pickerAsked = false
+                        }
+                        WaitingForPairingScreen(openOnPhone = { openOnPhone(applicationContext) })
                     }
-                    PluralWareTheme { WaitingForPairingScreen(openOnPhone = { openOnPhone(applicationContext) }) }
-                }
-                // Keyed on the raw token so a replacement starts from scratch:
-                // a new session (repository and ViewModel store) and a new nav
-                // graph. Without it the screens' ViewModels would outlive the
-                // swap and keep polling the old system with the old token.
-                else -> key(t.raw) {
-                    val session = sessions.sessionFor(t) { newRepository(t, applicationContext) }
-                    ConnectedApp(
-                        session = session,
-                        settingsStore = settingsStore,
-                        pickerAsked = pickerAsked,
-                        onPickerOpened = { pickerAsked = false },
-                        onSignOut = {
-                            scope.launch {
-                                tokenStore.clear()
-                                EncryptedSharingStore.get(applicationContext).clear()
-                                FronterSurfaces.onTokenChanged(applicationContext)
-                            }
-                        },
-                    )
+                    // Keyed on the raw token so a replacement starts from scratch:
+                    // a new session (repository and ViewModel store) and a new nav
+                    // graph. Without it the screens' ViewModels would outlive the
+                    // swap and keep polling the old system with the old token.
+                    else -> key(t.raw) {
+                        val session = sessions.sessionFor(t) { newRepository(t, applicationContext) }
+                        ConnectedApp(
+                            session = session,
+                            settingsStore = settingsStore,
+                            pickerAsked = pickerAsked,
+                            onPickerOpened = { pickerAsked = false },
+                            onSignOut = {
+                                scope.launch {
+                                    tokenStore.clear()
+                                    EncryptedSharingStore.get(applicationContext).clear()
+                                    FronterSurfaces.onTokenChanged(applicationContext)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

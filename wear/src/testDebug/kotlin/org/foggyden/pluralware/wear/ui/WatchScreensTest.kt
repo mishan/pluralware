@@ -2,13 +2,17 @@ package org.foggyden.pluralware.wear.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationAttributes
 import android.os.VibrationAttributes.USAGE_HARDWARE_FEEDBACK
 import android.os.Vibrator
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.runtime.getValue
@@ -18,6 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -30,6 +35,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -57,7 +63,9 @@ import org.foggyden.pluralware.shared.model.Switch
 import org.foggyden.pluralware.shared.model.SystemInfo
 import org.foggyden.pluralware.shared.preview.PreviewData
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
+import org.foggyden.pluralware.shared.settings.AppSettings
 import org.foggyden.pluralware.shared.settings.InMemorySettingsStore
+import org.foggyden.pluralware.shared.settings.RefreshInterval
 import org.foggyden.pluralware.wear.ReadOnlyPluralKitClient
 import org.foggyden.pluralware.wear.ui.components.ErrorScreen
 import org.foggyden.pluralware.wear.ui.components.MemberChip
@@ -65,6 +73,7 @@ import org.foggyden.pluralware.wear.ui.screens.FrontersScreen
 import org.foggyden.pluralware.wear.ui.screens.HistoryScreen
 import org.foggyden.pluralware.wear.ui.screens.MemberPickerScreen
 import org.foggyden.pluralware.wear.ui.theme.PluralWareTheme
+import org.foggyden.pluralware.wear.ui.theme.PluralWareTokens
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,6 +104,7 @@ class WatchScreensTest {
     private val registered = mutableListOf<List<String>>()
     private var failure: Exception? = null
     private var offline = false
+    private var fetches = 0
     private var answer: CompletableDeferred<Unit>? = null
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val owner = object : LifecycleOwner {
@@ -115,7 +125,7 @@ class WatchScreensTest {
         }
         override suspend fun getOwnSystem(): SystemInfo = PreviewData.system
         override suspend fun getOwnMembers(): List<Member> = m.also { check() }
-        override suspend fun getCurrentFronters(): Switch = current.also { check() }
+        override suspend fun getCurrentFronters(): Switch = current.also { check(); fetches++ }
         override suspend fun getRecentSwitches(limit: Int): List<Switch> = history.also { check() }
         override suspend fun registerSwitch(memberUuids: List<String>): Switch {
             check()
@@ -388,8 +398,78 @@ class WatchScreensTest {
     /** The app, with the picker asked for from the tile. */
     private fun appFromTile() {
         val repository = PluralKitRepository(client)
-        show { PluralWareApp(repository, InMemorySettingsStore(), onSignOut = {}, pickerAsked = asked, onPickerOpened = { asked = false }) }
+        show { DimmingApp { PluralWareApp(repository, InMemorySettingsStore(AppSettings(RefreshInterval.entries.first { it.seconds > 0 })), onSignOut = {}, pickerAsked = asked, onPickerOpened = { asked = false }) } }
         pass(500)
+    }
+
+    private fun screen(action: String) {
+        shadowOf(context.getSystemService(PowerManager::class.java)).turnScreenOn(action == Intent.ACTION_SCREEN_ON)
+        context.sendBroadcast(Intent(action))
+        pass(0)
+    }
+
+    /** Whether the amber button is drawn, whatever the screen's semantics say. */
+    private fun drawsApp(): Boolean {
+        val view = compose.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        val pixels = IntArray(view.width * view.height)
+        bitmap.getPixels(pixels, 0, view.width, 0, 0, view.width, view.height)
+        return PluralWareTokens.Amber.toArgb() in pixels
+    }
+
+    @Test
+    fun `started with the wrist down, it shows no name until it's raised`() {
+        shadowOf(context.getSystemService(PowerManager::class.java)).turnScreenOn(false)
+        asked = false
+        appFromTile()
+        assertNoNames()
+        screen(Intent.ACTION_SCREEN_ON)
+        compose.onNodeWithText(m[0].name).assertIsDisplayed()
+    }
+
+    private fun assertNoNames() {
+        for (member in m) compose.onAllNodesWithText(member.name, substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("PluralWare").onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun `with the wrist down no screen shows a name, and it's as it was when raised`() {
+        appFromTile()
+        compose.onNodeWithText("Deselect all").performClick()
+        screen(Intent.ACTION_SCREEN_OFF)
+        assertNoNames()
+        screen(Intent.ACTION_SCREEN_ON)
+        row(m[0]).assertIsOff()
+
+        pickTwo()
+        compose.onNodeWithText("${m[2].name}, ${m[1].name}", substring = true).assertIsDisplayed()
+        // As the countdown closes, too.
+        compose.mainClock.autoAdvance = false
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        shadowOf(Looper.getMainLooper()).idle()
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        repeat(20) {
+            assertNoNames()
+            compose.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    @Test
+    fun `home refreshes when the wrist is raised, and not while it's down`() {
+        asked = false
+        appFromTile()
+        val before = fetches
+        assertTrue(drawsApp())
+        screen(Intent.ACTION_SCREEN_OFF)
+        assertFalse(drawsApp())
+        pass(120_000)
+        assertEquals(before, fetches)
+        assertNoNames()
+
+        screen(Intent.ACTION_SCREEN_ON)
+        assertEquals(before + 1, fetches)
+        compose.onNodeWithText(m[0].name).assertIsDisplayed()
     }
 
     @Test

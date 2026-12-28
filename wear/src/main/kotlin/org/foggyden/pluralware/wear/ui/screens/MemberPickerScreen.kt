@@ -62,6 +62,7 @@ import org.foggyden.pluralware.shared.repository.PluralKitRepository
 import org.foggyden.pluralware.shared.ui.state.PickerState
 import org.foggyden.pluralware.shared.ui.state.UiState
 import org.foggyden.pluralware.shared.ui.viewmodel.PickerViewModel
+import org.foggyden.pluralware.wear.ui.HiddenWhenDimmed
 import org.foggyden.pluralware.wear.ui.buzz
 import org.foggyden.pluralware.wear.ui.components.ErrorScreen
 import org.foggyden.pluralware.wear.ui.components.LoadingScreen
@@ -144,7 +145,7 @@ fun MemberPickerScreen(
         Dialog(showDialog = state.canUndo, onDismissRequest = vm::undo) {
             // As confirmed: it's still on its way out when the outcome changes the state.
             val members = remember { state.selected }
-            Countdown(members, undoMillis, onUndo = vm::undo)
+            HiddenWhenDimmed { Countdown(members, undoMillis, onUndo = vm::undo) }
         }
 
         AnimatedVisibility(

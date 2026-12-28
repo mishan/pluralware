@@ -43,6 +43,7 @@ import kotlinx.coroutines.isActive
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
 import org.foggyden.pluralware.shared.settings.SettingsStore
 import org.foggyden.pluralware.wear.ui.LocalClock
+import org.foggyden.pluralware.wear.ui.LocalDimmed
 import org.foggyden.pluralware.wear.ui.components.EmptyScreen
 import org.foggyden.pluralware.wear.ui.components.ErrorScreen
 import org.foggyden.pluralware.wear.ui.components.FronterRow
@@ -70,11 +71,14 @@ fun FrontersScreen(
     val intervalSeconds by vm.refreshIntervalSeconds.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    val dimmed = LocalDimmed.current
+
     // Refresh whenever the screen becomes visible (screen wake / app foreground /
     // returning to this destination), then poll on the configured interval while
-    // visible. repeatOnLifecycle cancels the loop when the screen sleeps, so we
-    // never touch the network in the background.
-    LaunchedEffect(lifecycleOwner, intervalSeconds) {
+    // visible. repeatOnLifecycle cancels the loop when the app is left, and dimming
+    // does too: nobody's looking, though news from the phone is still fetched.
+    LaunchedEffect(lifecycleOwner, intervalSeconds, dimmed) {
+        if (dimmed) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             vm.poll()
             val seconds = intervalSeconds
