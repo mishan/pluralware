@@ -767,6 +767,7 @@ class PluralKitRepositoryWritesTest {
         val cases = listOf<Pair<String, suspend () -> Unit>>(
             "members fix" to { repository.setSwitchMembers(latest.uuid, listOf(members()[4].uuid)) },
             "member edit" to { repository.updateMember(member.uuid, mapOf(MemberField.Name to "Renamed")) },
+            "switch" to { repository.registerSwitch(listOf(member.uuid)) },
         )
         for ((what, write) in cases) {
             val hold = CompletableDeferred<Unit>()
@@ -781,6 +782,23 @@ class PluralKitRepositoryWritesTest {
 
         assertEquals(listOf(members()[4].uuid), corrected.single()!!.members.map { it.uuid })
         assertEquals("Renamed", (repository.refreshMembers() as PkResult.Success).value.first { it.uuid == member.uuid }.name)
+        assertEquals("friends are told", listOf(member.uuid), registered.single().members.map { it.uuid })
+        assertEquals(registered.single(), repository.currentFronters.value)
+    }
+
+    @Test
+    fun `the same switch sent again before the first is answered is told once`() = runTest(UnconfinedTestDispatcher()) {
+        val who = listOf(members()[4].uuid)
+        val hold = CompletableDeferred<Unit>()
+        client.holdNextResponse = hold
+        val left = launch { repository.registerSwitch(who) }
+        left.cancel()
+        val again = async { repository.registerSwitch(who) }
+
+        hold.complete(Unit)
+        again.await()
+
+        assertEquals(1, registered.size)
     }
 
     @Test

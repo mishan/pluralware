@@ -4,11 +4,8 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import org.foggyden.pluralware.wear.pairing.openOnPhone
 import androidx.wear.compose.material.CompactChip
@@ -22,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +51,8 @@ import org.foggyden.pluralware.shared.settings.LocalSettingsStore
 import org.foggyden.pluralware.shared.settings.SettingsStore
 import org.foggyden.pluralware.wear.complication.FronterSurfaces
 import org.foggyden.pluralware.wear.ui.PluralWareApp
+import org.foggyden.pluralware.wear.ui.components.CenteredMessage
+import org.foggyden.pluralware.wear.ui.theme.PluralWareTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -83,7 +81,7 @@ class MainActivity : ComponentActivity() {
             when (val t = token) {
                 null -> {
                     SideEffect { sessions.end() }
-                    WaitingForPairingScreen(openOnPhone = { openOnPhone(applicationContext) })
+                    PluralWareTheme { WaitingForPairingScreen(openOnPhone = { openOnPhone(applicationContext) }) }
                 }
                 // Keyed on the raw token so a replacement starts from scratch:
                 // a new session (repository and ViewModel store) and a new nav
@@ -178,48 +176,40 @@ internal fun WaitingForPairingScreen(openOnPhone: suspend () -> Boolean) {
     // One attempt at a time, so an older answer can't overwrite a newer one.
     var opening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = "Pair with phone",
-                style = MaterialTheme.typography.title3,
-                color = MaterialTheme.colors.onBackground,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = when (opened) {
-                    true -> "Check your phone, and connect your PluralKit token there."
-                    false -> "Couldn't reach your phone. Open PluralWare there and connect your PluralKit token."
-                    null -> "Open PluralWare on your phone and connect your PluralKit token."
-                },
-                style = MaterialTheme.typography.caption1,
-                color = MaterialTheme.colors.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            if (opened != true) {
-                CompactChip(
-                    onClick = {
-                        opening = true
-                        scope.launch {
-                            try {
-                                opened = openOnPhone()
-                            } finally {
-                                opening = false
-                            }
+    CenteredMessage {
+        Text(
+            text = "Pair with phone",
+            style = MaterialTheme.typography.title3,
+            color = MaterialTheme.colors.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = when (opened) {
+                true -> "Check your phone, and connect your PluralKit token there."
+                false -> "Couldn't reach your phone. Open PluralWare there and connect your PluralKit token."
+                null -> "Open PluralWare on your phone and connect your PluralKit token."
+            },
+            style = MaterialTheme.typography.caption1,
+            color = MaterialTheme.colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (opened != true) {
+            Spacer(Modifier.height(6.dp))
+            CompactChip(
+                onClick = {
+                    opening = true
+                    scope.launch {
+                        try {
+                            opened = openOnPhone()
+                        } finally {
+                            opening = false
                         }
-                    },
-                    enabled = !opening,
-                    label = { Text("Open on phone") },
-                )
-            }
+                    }
+                },
+                enabled = !opening,
+                label = { Text("Open on phone") },
+            )
         }
     }
 }

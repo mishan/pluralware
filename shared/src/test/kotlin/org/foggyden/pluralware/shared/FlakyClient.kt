@@ -34,6 +34,9 @@ internal class FlakyClient(val pk: MockPluralKitClient = MockPluralKitClient(art
     /** The next write waits for this before reaching PluralKit. */
     var holdNextWrite: CompletableDeferred<Unit>? = null
 
+    /** The next write reaches PluralKit, but its answer waits for this. */
+    var holdNextResponse: CompletableDeferred<Unit>? = null
+
     /** After each write, this many fronters fetches fail. */
     var failFetchesAfterWrite = 0
 
@@ -65,7 +68,7 @@ internal class FlakyClient(val pk: MockPluralKitClient = MockPluralKitClient(art
             throw it
         }
         val result = try {
-            apply()
+            apply().also { holdNextResponse?.also { holdNextResponse = null }?.await() }
         } catch (e: PluralKitHttpException) {
             refusals += e.code
             throw e

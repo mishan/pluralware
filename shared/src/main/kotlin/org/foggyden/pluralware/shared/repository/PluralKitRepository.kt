@@ -175,7 +175,16 @@ class PluralKitRepository(
      * the first try landed, and it's told to friends now. (Or the other device
      * has made the same switch since, and friends hear of it twice.)
      */
-    suspend fun registerSwitch(memberUuids: List<String>): PkResult<Switch> {
+    suspend fun registerSwitch(memberUuids: List<String>): PkResult<Switch> =
+        detached { registering.withLock { register(memberUuids) } }
+
+    /** Waits for a switch still being sent, by a screen since left, to be answered. */
+    suspend fun awaitSwitch() = registering.withLock {}
+
+    /** Whether a switch to [memberUuids] was sent and lost its answer, so friends may not have been told. */
+    fun isUnsettled(memberUuids: List<String>): Boolean = unsettledSwitch == memberUuids
+
+    private suspend fun register(memberUuids: List<String>): PkResult<Switch> {
         val retrying = unsettledSwitch == memberUuids
         unsettledSwitch = memberUuids
         val result = runCatchingPk {
@@ -411,6 +420,9 @@ class PluralKitRepository(
 
     // Writes whose response was lost, so it's not known whether they landed.
     @Volatile private var unsettledSwitch: List<String>? = null
+
+    /** One switch at a time: the same one, sent again before the first is answered, would be told twice. */
+    private val registering = Mutex()
     private val unsettledFixes = ConcurrentHashMap<String, UnsettledFix>()
     private val unsettledDeletes = ConcurrentHashMap<String, UnsettledDelete>()
     private val unsettledMemberDeletes = ConcurrentHashMap<String, UnsettledDelete>()
