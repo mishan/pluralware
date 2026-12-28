@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.foggyden.pluralware.shared.api.PluralKitHttpException
 import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.repository.PkResult
@@ -25,6 +26,13 @@ import org.foggyden.pluralware.shared.repository.PluralKitRepository
 import org.foggyden.pluralware.shared.ui.state.PickerState
 import org.foggyden.pluralware.shared.ui.state.UiState
 import org.foggyden.pluralware.shared.ui.state.toUiError
+
+/** How many people who fronted lately are listed ahead of the rest, and how many switches back they're looked for. */
+private const val RECENT_MEMBERS = 5
+private const val RECENT_SWITCHES = 20
+
+/** How long the list waits for them, once it has everything else. */
+private const val RECENT_WAIT_MILLIS = 1_000L
 
 class PickerViewModel(
     private val repository: PluralKitRepository,
@@ -37,7 +45,7 @@ class PickerViewModel(
     data class Editing(val switchUuid: String, val memberUuids: List<String>)
 
     private val _state = MutableStateFlow(
-        editing?.let { PickerState(selectedUuids = it.memberUuids, seeded = true) } ?: PickerState(),
+        editing?.let { PickerState(selectedUuids = it.memberUuids, seeded = true, fronting = it.memberUuids) } ?: PickerState(),
     )
     val state: StateFlow<PickerState> = _state.asStateFlow()
 
@@ -47,6 +55,9 @@ class PickerViewModel(
 
     // The list to show while a failed save is sent again; null when there's none worth sending again.
     private var resendFrom: UiState<List<Member>>? = null
+
+    // Rows keep their order once shown.
+    private var ordered = false
 
     // Only the newest member list may show: an older one may lack members added since.
     private var memberFetches = 0
@@ -98,6 +109,11 @@ class PickerViewModel(
         // cached list defeats the purpose of opening it.
         val r = repository.refreshMembers(force = true)
         val front = fronters?.await()
+        // Only the order depends on it, which isn't worth a long wait. Asked for after the members,
+        // which it's resolved from: before, the client would fetch them a second time.
+        val recent = if (ordered || r is PkResult.Failure || front is PkResult.Failure) null else {
+            withTimeoutOrNull(RECENT_WAIT_MILLIS) { repository.recentSwitches(RECENT_SWITCHES) }
+        }
         // A failed save stays on screen until it's retried.
         if (fetch != memberFetches || resendFrom != null) return@coroutineScope
         when {
@@ -111,7 +127,12 @@ class PickerViewModel(
                 if (front is PkResult.Success) {
                     // In PluralKit's order: index 0 is the existing proxy fronter.
                     val fronting = front.value?.members?.map { it.uuid }.orEmpty()
-                    _state.update { it.copy(selectedUuids = fronting, seeded = true) }
+                    _state.update { it.copy(selectedUuids = fronting, seeded = true, fronting = fronting) }
+                }
+                if (!ordered) {
+                    ordered = true
+                    val lately = (recent as? PkResult.Success)?.value.orEmpty().flatMap { it.members }.map { it.uuid }
+                    _state.update { it.copy(recent = (lately.distinct() - it.fronting.toSet()).take(RECENT_MEMBERS)) }
                 }
                 showMembers(r.value)
             }

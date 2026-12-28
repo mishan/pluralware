@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +60,7 @@ import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.dialog.Dialog
 import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
+import org.foggyden.pluralware.shared.ui.state.MemberGroup
 import org.foggyden.pluralware.shared.ui.state.PickerState
 import org.foggyden.pluralware.shared.ui.state.UiState
 import org.foggyden.pluralware.shared.ui.viewmodel.PickerViewModel
@@ -165,9 +167,9 @@ private fun PickerContent(
     onConfirm: () -> Unit,
     onDeselectAll: () -> Unit,
 ) {
-    val members = (state.members as UiState.Content).value
-    // Open on the first member, past the title and Deselect all.
-    val listState = rememberScalingLazyListState(initialCenterItemIndex = 2)
+    val groups = state.groups
+    // Open on the first member, past the title, Deselect all and any heading.
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = if (groups.size > 1) 3 else 2)
     val anySelected = state.selectedUuids.isNotEmpty()
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -204,21 +206,38 @@ private fun PickerContent(
                 )
             }
 
-            items(members, key = { it.uuid }) { member ->
-                val position = state.selectedUuids.indexOf(member.uuid)
-                val isSelected = position >= 0
-                MemberChip(
-                    member = member,
-                    selected = isSelected,
-                    // 1-based position so the user sets and sees the front order.
-                    selectionNumber = if (isSelected) position + 1 else null,
-                    onClick = { onToggle(member.uuid) },
-                    modifier = Modifier.semantics {
-                        role = Role.Checkbox
-                        toggleableState = ToggleableState(isSelected)
-                        stateDescription = if (isSelected) "Fronting, number ${position + 1}" else "Not fronting"
-                    },
-                )
+            for ((group, members) in groups) {
+                // One heading alone says nothing.
+                if (groups.size > 1) {
+                    item(key = group) {
+                        Text(
+                            text = when (group) {
+                                MemberGroup.Fronting -> "Fronting now"
+                                MemberGroup.Recent -> "Recent"
+                                MemberGroup.Others -> "Everyone else"
+                            },
+                            modifier = Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.caption1,
+                            color = MaterialTheme.colors.primary,
+                        )
+                    }
+                }
+                items(members, key = { it.uuid }) { member ->
+                    val position = state.selectedUuids.indexOf(member.uuid)
+                    val isSelected = position >= 0
+                    MemberChip(
+                        member = member,
+                        selected = isSelected,
+                        // 1-based position so the user sets and sees the front order.
+                        selectionNumber = if (isSelected) position + 1 else null,
+                        onClick = { onToggle(member.uuid) },
+                        modifier = Modifier.semantics {
+                            role = Role.Checkbox
+                            toggleableState = ToggleableState(isSelected)
+                            stateDescription = if (isSelected) "Fronting, number ${position + 1}" else "Not fronting"
+                        },
+                    )
+                }
             }
         }
         PositionIndicator(scalingLazyListState = listState)

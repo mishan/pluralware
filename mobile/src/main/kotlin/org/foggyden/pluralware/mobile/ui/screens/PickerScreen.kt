@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -55,6 +56,7 @@ import org.foggyden.pluralware.mobile.ui.components.SEARCH_FROM
 import org.foggyden.pluralware.mobile.ui.components.matches
 import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
+import org.foggyden.pluralware.shared.ui.state.MemberGroup
 import org.foggyden.pluralware.shared.ui.state.PickerState
 import org.foggyden.pluralware.shared.ui.state.UiState
 import org.foggyden.pluralware.shared.ui.viewmodel.PickerViewModel
@@ -107,6 +109,8 @@ internal fun PickerContent(
             is UiState.Error -> ErrorView(members, onRetry = onRetry, onSignOut = onSignOut, modifier = modifier)
             is UiState.Content -> MemberList(
                 members = members.value,
+                groups = state.groups,
+                editing = editing,
                 selected = state.selectedUuids,
                 enabled = !state.submitting && !state.confirmed,
                 onToggle = onToggle,
@@ -120,6 +124,8 @@ internal fun PickerContent(
 @Composable
 private fun MemberList(
     members: List<Member>,
+    groups: Map<MemberGroup, List<Member>>,
+    editing: Boolean,
     selected: List<String>,
     enabled: Boolean,
     onToggle: (String) -> Unit,
@@ -127,7 +133,7 @@ private fun MemberList(
     modifier: Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val shown = if (query.isBlank()) members else members.filter { it.matches(query.trim()) }
+    val listed = if (query.isBlank()) groups else mapOf(MemberGroup.Others to members.filter { it.matches(query.trim()) })
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -163,17 +169,21 @@ private fun MemberList(
                 }
             }
         }
-        items(shown, key = { it.uuid }) { member ->
-            val position = selected.indexOf(member.uuid)
-            MemberOption(
-                member = member,
-                // 1-based, so the order being set is the order shown.
-                position = if (position >= 0) position + 1 else null,
-                enabled = enabled,
-                onClick = { onToggle(member.uuid) },
-            )
+        for ((group, shown) in listed) {
+            // One heading alone says nothing.
+            if (listed.size > 1) item(key = group) { GroupHeading(group, editing) }
+            items(shown, key = { it.uuid }) { member ->
+                val position = selected.indexOf(member.uuid)
+                MemberOption(
+                    member = member,
+                    // 1-based, so the order being set is the order shown.
+                    position = if (position >= 0) position + 1 else null,
+                    enabled = enabled,
+                    onClick = { onToggle(member.uuid) },
+                )
+            }
         }
-        if (shown.isEmpty()) {
+        if (listed.values.all { it.isEmpty() }) {
             item {
                 Text(
                     text = if (query.isBlank()) {
@@ -189,6 +199,18 @@ private fun MemberList(
         }
     }
 }
+
+@Composable
+private fun GroupHeading(group: MemberGroup, editing: Boolean) = Text(
+    text = when (group) {
+        MemberGroup.Fronting -> if (editing) "In this switch" else "Fronting now"
+        MemberGroup.Recent -> "Recent"
+        MemberGroup.Others -> "Everyone else"
+    },
+    style = MaterialTheme.typography.titleSmall,
+    color = MaterialTheme.colorScheme.primary,
+    modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+)
 
 @Composable
 private fun MemberOption(member: Member, position: Int?, enabled: Boolean, onClick: () -> Unit) {

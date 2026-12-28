@@ -171,6 +171,17 @@ class WatchScreensTest {
     }
 
     @Test
+    fun `the picker lists who's fronting, then who was lately, then the rest`() {
+        history = listOf(current, Switch("before", now.minus(3, ChronoUnit.HOURS), listOf(m[5])))
+        picker()
+        for (heading in listOf("Fronting now" to m[0], "Recent" to m[5], "Everyone else" to m[1])) {
+            scrollTo(heading.second.name)
+            val above = compose.onNodeWithText(heading.first).getUnclippedBoundsInRoot()
+            assertTrue(heading.first, above.bottom <= row(heading.second).getUnclippedBoundsInRoot().top)
+        }
+    }
+
+    @Test
     fun `switch is in view however many members there are, and covers none of them at the end`() {
         picker()
         compose.onNodeWithText("Switch").assertIsDisplayed()

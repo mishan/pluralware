@@ -82,6 +82,8 @@ class ReadmeScreenshots {
                 members = UiState.Content(m),
                 selectedUuids = listOf(m[3].uuid, m[0].uuid),
                 seeded = true,
+                fronting = PreviewData.currentSwitch.members.map { it.uuid },
+                recent = listOf(m[1].uuid, m[2].uuid),
             ),
             onBack = {}, onToggle = {}, onDeselectAll = {}, onConfirm = {}, onRetry = {}, onSignOut = {},
         )

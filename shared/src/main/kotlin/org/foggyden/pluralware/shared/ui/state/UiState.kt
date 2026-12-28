@@ -64,6 +64,9 @@ data class FronterStreak(
     val truncated: Boolean = false,
 )
 
+/** The picker's groups of members, in the order they're listed. */
+enum class MemberGroup { Fronting, Recent, Others }
+
 /** Member-picker has a richer state: content + the user's working selection. */
 data class PickerState(
     val members: UiState<List<Member>> = UiState.Loading,
@@ -82,7 +85,25 @@ data class PickerState(
     val canUndo: Boolean = false,
     /** Who was picked for a save that didn't get through and can be tried again; null when there's none. */
     val unsent: List<Member>? = null,
+    /**
+     * Who was fronting (or in the switch being changed) as the picker opened, and who else was
+     * recently. Not who's picked: rows mustn't move under a finger.
+     */
+    val fronting: List<String> = emptyList(),
+    val recent: List<String> = emptyList(),
 ) {
+    /** The members in the order to list them; a group with nobody in it is left out. */
+    val groups: Map<MemberGroup, List<Member>>
+        get() {
+            val all = (members as? UiState.Content)?.value.orEmpty()
+            val byUuid = all.associateBy { it.uuid }
+            return mapOf(
+                MemberGroup.Fronting to fronting.mapNotNull(byUuid::get),
+                MemberGroup.Recent to recent.mapNotNull(byUuid::get),
+                MemberGroup.Others to all.filter { it.uuid !in fronting && it.uuid !in recent },
+            ).filterValues { it.isNotEmpty() }
+        }
+
     /** The picked members, in front order. */
     val selected: List<Member>
         get() = (members as? UiState.Content)?.value.orEmpty().associateBy { it.uuid }.let { selectedUuids.mapNotNull(it::get) }

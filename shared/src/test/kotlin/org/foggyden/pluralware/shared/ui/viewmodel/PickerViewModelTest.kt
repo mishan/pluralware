@@ -21,6 +21,7 @@ import org.foggyden.pluralware.shared.api.PluralKitHttpException
 import org.foggyden.pluralware.shared.model.Switch
 import org.foggyden.pluralware.shared.preview.PreviewData
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
+import org.foggyden.pluralware.shared.ui.state.MemberGroup
 import org.foggyden.pluralware.shared.ui.state.UiState
 import org.foggyden.pluralware.shared.util.MainDispatcherRule
 import org.junit.Assert.assertEquals
@@ -136,6 +137,66 @@ class PickerViewModelTest {
         assertEquals(PreviewData.currentSwitch.members.map { it.uuid }, vm.state.value.selectedUuids)
         assertTrue(vm.state.value.seeded)
         assertEquals(UiState.Content(m), vm.state.value.members)
+    }
+
+    private fun switchOf(vararg who: Int) = Switch("s${who.toList()}", Instant.EPOCH, who.map { m[it] })
+
+    private fun PickerViewModel.order() = state.value.groups.mapValues { (_, all) -> all.map(m::indexOf) }
+
+    @Test
+    fun `lists who's fronting, then who was lately, newest first, then everyone else`() = runTest {
+        coEvery { client.getRecentSwitches(any()) } returns listOf(PreviewData.currentSwitch, switchOf(), switchOf(4, 3), switchOf(1), switchOf(4))
+        val vm = viewModel()
+        val order = mapOf(MemberGroup.Fronting to listOf(0, 3), MemberGroup.Recent to listOf(4, 1), MemberGroup.Others to listOf(2, 5))
+        assertEquals(order, vm.order())
+
+        // Nothing moves while it's open, whoever is picked and whatever changes elsewhere.
+        vm.pickSomeoneElse()
+        coEvery { client.getRecentSwitches(any()) } returns listOf(switchOf(5))
+        repository.forgetMembers()
+        assertEquals(order, vm.order())
+    }
+
+    @Test
+    fun `only a few are recent, so the rest stay where they always are`() = runTest {
+        val many = (0..9).map { m[0].copy(id = "$it", uuid = "$it", name = "$it") }
+        coEvery { client.getOwnMembers() } returns many
+        coEvery { client.getCurrentFronters() } returns null
+        coEvery { client.getRecentSwitches(any()) } returns listOf(Switch("s", Instant.EPOCH, many.reversed()))
+        val groups = viewModel().state.value.groups.mapValues { (_, all) -> all.map { it.name } }
+        assertEquals(mapOf(MemberGroup.Recent to listOf("9", "8", "7", "6", "5"), MemberGroup.Others to listOf("0", "1", "2", "3", "4")), groups)
+    }
+
+    @Test
+    fun `without the recent switches the list still shows, after a moment at most`() = runTest {
+        val order = mapOf(MemberGroup.Fronting to listOf(0, 3), MemberGroup.Others to listOf(1, 2, 4, 5))
+        coEvery { client.getRecentSwitches(any()) } throws IOException("offline")
+        assertEquals(order, viewModel().order())
+
+        coEvery { client.getRecentSwitches(any()) } coAnswers { awaitCancellation() }
+        val vm = viewModel()
+        assertEquals(emptyMap<MemberGroup, List<Int>>(), vm.order())
+        advanceTimeBy(1_001)
+        assertEquals(order, vm.order())
+    }
+
+    @Test
+    fun `recent switches are asked for once the members are known, or they'd be fetched twice`() = runTest {
+        val loaded = CompletableDeferred<Unit>()
+        coEvery { client.getOwnMembers() } coAnswers { loaded.await(); m }
+        coEvery { client.getRecentSwitches(any()) } returns listOf(switchOf(1))
+        val vm = viewModel()
+        coVerify(exactly = 0) { client.getRecentSwitches(any()) }
+
+        loaded.complete(Unit)
+        assertEquals(listOf(1), vm.order()[MemberGroup.Recent])
+    }
+
+    @Test
+    fun `changing an earlier switch lists who was in it first`() = runTest {
+        coEvery { client.getRecentSwitches(any()) } returns listOf(PreviewData.currentSwitch)
+        val vm = PickerViewModel(repository, editing = PickerViewModel.Editing("old", listOf(m[2].uuid)))
+        assertEquals(mapOf(MemberGroup.Fronting to listOf(2), MemberGroup.Recent to listOf(0, 3), MemberGroup.Others to listOf(1, 4, 5)), vm.order())
     }
 
     @Test
