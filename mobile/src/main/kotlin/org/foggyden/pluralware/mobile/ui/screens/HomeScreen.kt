@@ -203,7 +203,9 @@ internal fun HomeContent(system: YourSystem, follows: List<Follow>, notification
         val listState = rememberLazyListState()
         // After a new switch, here or anywhere else, start from the top; not on coming back to Home.
         var scrolledFor by rememberSaveable { mutableStateOf<String?>(null) }
-        front?.switch?.uuid?.let { uuid ->
+        front?.let {
+            // Empty with no switch yet: the first one is new too.
+            val uuid = it.switch?.uuid.orEmpty()
             LaunchedEffect(uuid) {
                 if (scrolledFor != null && scrolledFor != uuid) listState.animateScrollToItem(0)
                 scrolledFor = uuid

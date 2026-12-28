@@ -712,7 +712,8 @@ class PluralKitRepositoryWritesTest {
         fix(4)
         fix(3)
 
-        val mistake = (repository.registerSwitch(listOf(members()[0].uuid)) as PkResult.Success).value
+        // On the watch, which told friends. This phone hasn't refreshed since.
+        val mistake = client.pk.registerSwitch(listOf(members()[0].uuid))
         repository.deleteSwitch(mistake.uuid)
 
         assertEquals(listOf(3, 4, 3, 3).map { listOf(members()[it].uuid) }, corrected.map { front -> front!!.members.map { it.uuid } })
