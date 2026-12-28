@@ -101,7 +101,7 @@ the payload has no member list, only the worded announcement, so history is that
 - Kept in the encrypted following store beside the follows, ordered by `receivedAt`, newest first,
   and capped at 100 events per system. Unfollowing deletes them. Each shows its `switchedAt`.
   Received time orders the list, because a correction's `switchedAt` can be older than what came
-  before it. A push whose `switchedAt` and text match one already kept
+  before it. A push whose `switchedAt`, text and correction `id` match one already kept
   (a retry, or the relay and an app both sending) isn't added again.
 - `followed/{instance}` shows the latest at the top as on the card, then the list, under a heading
   for each day. Corrections ("Correction: ...") appear as their own entries.

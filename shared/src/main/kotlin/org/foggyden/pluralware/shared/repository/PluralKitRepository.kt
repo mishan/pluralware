@@ -427,13 +427,13 @@ class PluralKitRepository(
     /** [front]: the current switch, if the delete reaches into it. */
     private class UnsettledDelete(val front: Switch?)
 
-    // The front friends were last told of by a correction, while it lasts.
-    @Volatile private var toldFront: LoadedFronters? = null
+    // The last correction friends were told of: the front before it, and after.
+    @Volatile private var told: Pair<Switch?, Switch?>? = null
 
     /** Several fixes can end up told at once, after fetches that failed: all of them of the front there is now. */
     private fun corrected(before: Switch?, after: Switch?) {
-        if (before == after || toldFront == LoadedFronters(after)) return
-        toldFront = LoadedFronters(after)
+        if (before == after || told == before to after) return
+        told = before to after
         onFrontCorrected(before, after)
     }
 
@@ -510,7 +510,6 @@ class PluralKitRepository(
     }
 
     private fun setFronters(switch: Switch?) {
-        if (toldFront != LoadedFronters(switch)) toldFront = null
         _currentFronters.value = switch
         _loadedFronters.value = LoadedFronters(switch)
     }

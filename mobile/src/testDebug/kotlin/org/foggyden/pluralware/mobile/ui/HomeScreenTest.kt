@@ -183,8 +183,12 @@ class HomeScreenTest {
     fun `a new switch scrolls Home to the top, and coming back to it doesn't`() {
         val restoration = StateRestorationTester(compose)
         val many = (1..12).map { live.copy(instance = "$it", system = "System $it") }
-        system = connected(FrontersState(current))
+        system = connected(FrontersState(null))
         restoration.setContent { PluralWareTheme { HomeContent(system, many, notificationsOn = true, HomeActions()) } }
+        scrollTo("System 12")
+
+        system = connected(FrontersState(current))
+        compose.onNodeWithText("Fronting now").assertIsDisplayed()
         scrollTo("System 12")
 
         restoration.emulateSavedInstanceStateRestore()
