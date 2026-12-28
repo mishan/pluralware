@@ -3,6 +3,7 @@ package org.foggyden.pluralware.shared.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -28,7 +29,7 @@ import org.foggyden.pluralware.shared.ui.state.toUiError
 class PickerViewModel(
     private val repository: PluralKitRepository,
     /** Briefly shown after a successful switch before nav-back. Tuned for "felt" but not annoying. */
-    private val confirmationLingerMillis: Long = 700L,
+    private val confirmationLingerMillis: Long = 1_500L,
     private val editing: Editing? = null,
 ) : ViewModel() {
 
@@ -54,6 +55,13 @@ class PickerViewModel(
     private val _doneEvents = MutableSharedFlow<Unit>()
     val doneEvents: SharedFlow<Unit> = _doneEvents.asSharedFlow()
 
+    /** Whether each save got through, for telling someone who may have looked away. */
+    private val _outcomes = MutableSharedFlow<Boolean>()
+    val outcomes: SharedFlow<Boolean> = _outcomes.asSharedFlow()
+
+    // A confirmed switch that can still be undone, and the wait to send it.
+    private var pending: Pair<List<String>, Job>? = null
+
     init {
         loadMembers()
         // A member edited while the picker is open (on the other device, say):
@@ -70,7 +78,7 @@ class PickerViewModel(
     fun retry() {
         if (_state.value.submitting) return
         val list = resendFrom ?: return loadMembers()
-        _state.update { it.copy(members = list) }
+        _state.update { it.copy(members = list, unsent = null) }
         send(_state.value.selectedUuids)
     }
 
@@ -125,7 +133,7 @@ class PickerViewModel(
      */
     fun toggle(memberUuid: String) {
         // What's being saved is what a retry would send.
-        if (_state.value.submitting) return
+        if (_state.value.submitting || pending != null) return
         _state.update { current ->
             val next = if (memberUuid in current.selectedUuids) {
                 current.selectedUuids - memberUuid
@@ -137,14 +145,29 @@ class PickerViewModel(
     }
 
     fun deselectAll() {
-        if (_state.value.submitting) return
+        if (_state.value.submitting || pending != null) return
         _state.update { it.copy(selectedUuids = emptyList()) }
     }
 
-    fun submitSelection() = submit(_state.value.selectedUuids)
+    /** Saves the selection: at once, or after [undoMillis] in which [undo] can still stop it. */
+    fun submitSelection(undoMillis: Long = 0) = submit(_state.value.selectedUuids, undoMillis)
 
-    private fun submit(uuids: List<String>) {
-        if (_state.value.submitting || !_state.value.seeded) return
+    /** Back to the picker, as it was. Nothing was sent. */
+    fun undo() {
+        pending?.second?.cancel() ?: return
+        pending = null
+        _state.update { it.copy(canUndo = false) }
+    }
+
+    /** Sends what could still be undone without waiting: the app may not be running when the time is up. */
+    fun sendPending() {
+        val (uuids) = pending ?: return
+        undo()
+        submit(uuids, undoMillis = 0)
+    }
+
+    private fun submit(uuids: List<String>, undoMillis: Long) {
+        if (_state.value.submitting || _state.value.confirmed || pending != null || !_state.value.seeded) return
         val currentFronterUuids = if (editing != null) {
             unchangedFrom
         } else {
@@ -159,7 +182,15 @@ class PickerViewModel(
             viewModelScope.launch { _doneEvents.emit(Unit) }
             return
         }
-        send(uuids)
+        if (undoMillis <= 0) return send(uuids)
+        _state.update { it.copy(canUndo = true) }
+        pending = uuids to viewModelScope.launch {
+            delay(undoMillis)
+            pending = null
+            _state.update { it.copy(canUndo = false) }
+            // Checked again: the same switch may have come from another device meanwhile.
+            submit(uuids, undoMillis = 0)
+        }
     }
 
     private fun send(uuids: List<String>) {
@@ -174,22 +205,26 @@ class PickerViewModel(
             when {
                 r is PkResult.Success || alreadyHad -> {
                     _state.update { it.copy(submitting = false, confirmed = true) }
+                    _outcomes.emit(true)
                     delay(confirmationLingerMillis)
                     _doneEvents.emit(Unit)
                 }
                 r is PkResult.Failure -> {
                     val http = r.error as? PluralKitHttpException
                     // Sending what PluralKit refused again can't help: back to the list to change it.
-                    if (http == null || http.isRateLimited || http.statusCode >= 500) {
+                    val resend = http == null || http.isRateLimited || http.statusCode >= 500
+                    if (resend) {
                         resendFrom = _state.value.members
                         unchangedFrom = null
                     }
                     _state.update {
                         it.copy(
                             submitting = false,
+                            unsent = if (resend) it.selected else null,
                             members = r.toUiError(if (editing != null) "Couldn't change its members" else "Couldn't register switch"),
                         )
                     }
+                    _outcomes.emit(false)
                 }
             }
         }
@@ -199,7 +234,7 @@ class PickerViewModel(
     class Factory(
         private val repository: PluralKitRepository,
         private val editing: Editing? = null,
-        private val confirmationLingerMillis: Long = 700L,
+        private val confirmationLingerMillis: Long = 1_500L,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             PickerViewModel(repository, confirmationLingerMillis, editing) as T

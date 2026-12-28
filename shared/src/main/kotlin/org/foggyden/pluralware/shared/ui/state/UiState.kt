@@ -73,4 +73,12 @@ data class PickerState(
     val seeded: Boolean = false,
     /** Set briefly after a successful switch so the screen can flash confirmation before navigating away. */
     val confirmed: Boolean = false,
-)
+    /** A confirmed switch can still be undone; nothing has been sent. */
+    val canUndo: Boolean = false,
+    /** Who was picked for a save that didn't get through and can be tried again; null when there's none. */
+    val unsent: List<Member>? = null,
+) {
+    /** The picked members, in front order. */
+    val selected: List<Member>
+        get() = (members as? UiState.Content)?.value.orEmpty().associateBy { it.uuid }.let { selectedUuids.mapNotNull(it::get) }
+}

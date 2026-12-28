@@ -1,6 +1,7 @@
 package org.foggyden.pluralware.wear.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,15 +57,15 @@ fun MemberChip(
      */
     secondaryLabel: String? = null,
 ) {
+    val picked = MaterialTheme.colors.primary
+    val row = MaterialTheme.colors.surface
     Chip(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (selected) Modifier.border(1.5.dp, picked, MaterialTheme.shapes.large) else Modifier),
         colors = ChipDefaults.chipColors(
-            backgroundColor = if (selected) {
-                MaterialTheme.colors.surface
-            } else {
-                MaterialTheme.colors.secondaryVariant
-            },
+            backgroundColor = if (selected) picked.copy(alpha = 0.25f).compositeOver(row) else row,
         ),
         label = {
             // Cache the parsed/alpha-applied stripe colour per member so

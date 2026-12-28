@@ -1,7 +1,15 @@
 package org.foggyden.pluralware.wear.ui
 
+import android.content.Context
+import android.content.Intent
+import android.os.Looper
+import android.os.VibrationAttributes
+import android.os.VibrationAttributes.USAGE_HARDWARE_FEEDBACK
+import android.os.Vibrator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,8 +18,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -19,9 +31,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
+import java.io.IOException
+import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import org.foggyden.pluralware.shared.api.PluralKitHttpException
@@ -38,12 +60,16 @@ import org.foggyden.pluralware.wear.ui.screens.FrontersScreen
 import org.foggyden.pluralware.wear.ui.screens.HistoryScreen
 import org.foggyden.pluralware.wear.ui.screens.MemberPickerScreen
 import org.foggyden.pluralware.wear.ui.theme.PluralWareTheme
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowPowerManager
 
 /** The watch's screens, driven through a fake PluralKit on a small round watch. */
 @RunWith(RobolectricTestRunner::class)
@@ -62,7 +88,19 @@ class WatchScreensTest {
 
     private val registered = mutableListOf<List<String>>()
     private var unauthorized = false
+    private var offline = false
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val owner = object : LifecycleOwner {
+        val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+        override val lifecycle get() = registry
+    }
     private val events = mutableListOf<String>()
+    private var patience = 0L
+    private val accessibility = object : AccessibilityManager {
+        override fun calculateRecommendedTimeoutMillis(
+            originalTimeoutMillis: Long, containsIcons: Boolean, containsText: Boolean, containsControls: Boolean,
+        ) = maxOf(originalTimeoutMillis, patience)
+    }
 
     private val client = object : ReadOnlyPluralKitClient() {
         private fun check() {
@@ -74,6 +112,7 @@ class WatchScreensTest {
         override suspend fun getRecentSwitches(limit: Int): List<Switch> = history.also { check() }
         override suspend fun registerSwitch(memberUuids: List<String>): Switch {
             check()
+            if (offline) throw IOException("Network unreachable")
             registered += memberUuids
             return Switch("new", now, m.filter { it.uuid in memberUuids })
         }
@@ -84,12 +123,14 @@ class WatchScreensTest {
         compose.waitForIdle()
     }
 
-    private fun picker() = show {
-        MemberPickerScreen(
-            repository = PluralKitRepository(client),
-            onDone = { events += "done" },
-            onSignOut = { events += "signout" },
-        )
+    private fun picker() {
+        val repository = PluralKitRepository(client)
+        show {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalAccessibilityManager provides accessibility) {
+                MemberPickerScreen(repository, onDone = { events += "done" }, onSignOut = { events += "signout" })
+            }
+        }
+        pass(500)
     }
 
     private fun scrollTo(text: String) = compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
@@ -103,49 +144,186 @@ class WatchScreensTest {
         assertTrue(deselect.bottom <= first.top)
     }
 
-    @Test
-    fun `the picker puts confirm below the members`() {
-        picker()
+    private fun row(member: Member) = compose.onNode(hasText(member.name) and hasClickAction())
 
-        scrollTo("Confirm switch")
-        val last = compose.onNodeWithText(m.last().name).getUnclippedBoundsInRoot()
-        val confirm = compose.onNodeWithText("Confirm switch").getUnclippedBoundsInRoot()
-        assertTrue(confirm.top >= last.bottom)
+    @Test
+    fun `the picker opens with a member in full view`() {
+        picker()
+        assertTrue(row(m[0]).getUnclippedBoundsInRoot().bottom <= compose.onNodeWithText("Switch").getUnclippedBoundsInRoot().top)
     }
 
     @Test
-    fun `the picker opens with the current fronters numbered in front order`() {
+    fun `switch is in view however many members there are, and covers none of them at the end`() {
         picker()
+        compose.onNodeWithText("Switch").assertIsDisplayed()
+        val button = compose.onNodeWithText("Switch").getUnclippedBoundsInRoot()
 
-        compose.onNodeWithText("1").assertIsDisplayed()
-    }
-
-    @Test
-    fun `picking members and confirming registers them in tap order`() {
-        picker()
-
-        compose.onNodeWithText("Deselect all").performClick()
-        scrollTo(m[2].name)
-        compose.onNodeWithText(m[2].name).performClick()
-        scrollTo(m[1].name)
-        compose.onNodeWithText(m[1].name).performClick()
-        scrollTo("Confirm switch")
-        compose.onNodeWithText("Confirm switch").performClick()
+        scrollTo(m.last().name)
+        compose.onNode(hasScrollAction()).performTouchInput { repeat(4) { swipeUp() } }
         compose.waitForIdle()
 
+        assertEquals(button, compose.onNodeWithText("Switch").getUnclippedBoundsInRoot())
+        assertTrue(row(m.last()).getUnclippedBoundsInRoot().bottom <= button.top)
+    }
+
+    @Test
+    fun `a picked row says so, and which place it has`() {
+        picker()
+
+        row(m[0]).assertIsOn().assert(hasStateDescription("Fronting, number 1"))
+        scrollTo(m[1].name)
+        row(m[1]).assertIsOff().assert(hasStateDescription("Not fronting"))
+    }
+
+    /** Android's own clock, which the wait to send runs on. */
+    private fun pass(millis: Long) {
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+        compose.waitForIdle()
+    }
+
+    private fun pickTwo() {
+        compose.onNodeWithText("Deselect all").performClick()
+        for (member in listOf(m[2], m[1])) {
+            scrollTo(member.name)
+            // Scrolled only just into view, it can be behind the button.
+            while (row(member).getUnclippedBoundsInRoot().bottom > compose.onNodeWithText("Switch").getUnclippedBoundsInRoot().top) {
+                compose.onNode(hasScrollAction()).performTouchInput { swipeUp(centerY, centerY - 60f, durationMillis = 400) }
+                compose.waitForIdle()
+            }
+            row(member).performClick()
+        }
+        compose.onNodeWithText("Switch").performClick()
+        pass(500)
+    }
+
+    private val felt get() = shadowOf(context.getSystemService(Vibrator::class.java))
+
+    @Test
+    fun `a switch names who it's to, in tap order, for five seconds before it's logged`() {
+        picker()
+        pickTwo()
+
+        compose.onNodeWithText("${m[2].name}, ${m[1].name}", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Undo").assertIsDisplayed()
+        pass(4_400)
+        assertEquals(emptyList<List<String>>(), registered)
+
+        pass(200)
+        assertEquals(listOf(listOf(m[2].uuid, m[1].uuid)), registered)
+        assertArrayEquals(longArrayOf(0, 60), felt.pattern)
+        assertEquals("or Android drops it once the wrist is down", USAGE_HARDWARE_FEEDBACK, (felt.vibrationAttributesFromLastVibration as VibrationAttributes).usage)
+        pass(2_000)
+        assertEquals(listOf("done"), events)
+    }
+
+    @Test
+    fun `undo goes back to the picker with nothing logged and the same people picked`() {
+        picker()
+        pickTwo()
+
+        compose.onNodeWithText("Undo").performClick()
+        pass(10_000)
+
+        assertEquals(emptyList<List<String>>(), registered)
+        compose.onNodeWithText("Undo").assertDoesNotExist()
+        row(m[1]).assertIsOn()
+    }
+
+    @Test
+    fun `lowering the wrist logs it without waiting`() {
+        picker()
+        pickTwo()
+
+        compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.STARTED }
+        compose.waitForIdle()
         assertEquals(listOf(listOf(m[2].uuid, m[1].uuid)), registered)
     }
 
     @Test
-    fun `with nobody picked, confirming switches out`() {
+    fun `the screen dimming logs it without waiting, though the app stays in front`() {
+        picker()
+        pickTwo()
+
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        pass(0)
+        assertEquals(listOf(listOf(m[2].uuid, m[1].uuid)), registered)
+        assertFalse("kept awake after it was sent", ShadowPowerManager.getLatestWakeLock().isHeld)
+    }
+
+    @Test
+    fun `swiping the countdown away is an undo`() {
+        picker()
+        pickTwo()
+
+        compose.onNodeWithText("Undo").performTouchInput { swipeRight(endX = 2_000f, durationMillis = 100) }
+        pass(10_000)
+        compose.onNodeWithText("Undo").assertDoesNotExist()
+        assertEquals(emptyList<List<String>>(), registered)
+    }
+
+    @Test
+    fun `a double tap doesn't press the button that takes the first one's place`() {
+        picker()
+        compose.onNodeWithText("Deselect all").performClick()
+        compose.onNodeWithText("Switch").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Undo").performClick()
+        pass(500)
+        compose.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Switch").performClick()
+        pass(10_000)
+        assertEquals(emptyList<List<String>>(), registered)
+    }
+
+    @Test
+    fun `someone who needs longer to act gets longer`() {
+        patience = 10_000
+        picker()
+        pickTwo()
+        pass(9_000)
+        assertEquals(emptyList<List<String>>(), registered)
+        pass(1_000)
+        assertEquals(1, registered.size)
+    }
+
+    @Test
+    fun `with nobody picked, it switches out`() {
         picker()
 
         compose.onNodeWithText("Deselect all").performClick()
-        scrollTo("Switch out")
-        compose.onNodeWithText("Switch out").performClick()
+        compose.onNodeWithText("Switch").performClick()
         compose.waitForIdle()
+        compose.onNodeWithText("Switching out").assertIsDisplayed()
+        pass(5_100)
 
         assertEquals(listOf(emptyList<String>()), registered)
+    }
+
+    @Test
+    fun `a switch that didn't get through says who it was to, and can be sent again`() {
+        offline = true
+        picker()
+        pickTwo()
+        // As the countdown fades out, too.
+        compose.mainClock.autoAdvance = false
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5_100))
+        compose.onNodeWithText("Switching to").assertExists()
+        repeat(20) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithText("Switching out").assertDoesNotExist()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Not logged yet").assertIsDisplayed()
+        assertArrayEquals(longArrayOf(0, 150, 100, 150, 100, 150), felt.pattern)
+        compose.onNodeWithText("${m[2].name}, ${m[1].name}", substring = true).assertExists()
+        offline = false
+        compose.onNodeWithText("Retry").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(listOf(m[2].uuid, m[1].uuid)), registered)
     }
 
     @Test

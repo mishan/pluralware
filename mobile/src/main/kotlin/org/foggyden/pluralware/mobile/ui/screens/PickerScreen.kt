@@ -67,8 +67,7 @@ fun PickerScreen(
     onSignOut: () -> Unit,
     editing: PickerViewModel.Editing? = null,
 ) {
-    // Longer than the watch's: a phone's eyes are often elsewhere by the time it lands.
-    val vm: PickerViewModel = viewModel(factory = PickerViewModel.Factory(repository, editing, confirmationLingerMillis = 1_500L))
+    val vm: PickerViewModel = viewModel(factory = PickerViewModel.Factory(repository, editing))
     val state by vm.state.collectAsState()
     LaunchedEffect(Unit) { vm.doneEvents.collect { onDone() } }
     PickerContent(
