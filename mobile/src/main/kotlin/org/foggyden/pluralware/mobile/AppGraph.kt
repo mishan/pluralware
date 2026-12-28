@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import org.foggyden.pluralware.mobile.sharing.MemberChange
 import org.foggyden.pluralware.mobile.ui.ConnectPrompt
 import org.foggyden.pluralware.mobile.watch.WatchLink
 import org.foggyden.pluralware.mobile.widget.PhoneWidgetSurfaces
@@ -57,8 +58,8 @@ class AppGraph private constructor(context: Context) {
     // A rename of a shared member reaches the relay, which announces with the names it was given.
     val relayWrites = Mutex()
     private val relayClient = RelayClient.create(BuildConfig.VERSION_NAME)
-    /** Each member as edited here, for the sharing settings' own copy. */
-    val memberEdits = MutableSharedFlow<Member>(extraBufferCapacity = 64)
+    /** For the sharing settings' own copy of the members, so it's never behind what [relayNames] uploads. */
+    val memberChanges = MutableSharedFlow<MemberChange>(extraBufferCapacity = 64)
 
     private val relayNames = RelayNameSync(sharingStore, relayWrites) { relay, config ->
         runCatching { relayClient.upload(relay, config) }
@@ -71,15 +72,19 @@ class AppGraph private constructor(context: Context) {
             enableLogging = BuildConfig.DEBUG,
         )
         lateinit var repository: PluralKitRepository
+        val members: suspend () -> List<Member>? = {
+            (repository.refreshMembers() as? PkResult.Success)?.value?.also { now -> memberChanges.tryEmit { now } }
+        }
         repository = PluralKitRepository(
             client,
             onFrontCorrected = { before, front -> announcer.onFrontCorrected(appContext, before, front) },
             onMemberEdited = { member, fields ->
-                memberEdits.tryEmit(member)
-                scope.launch { relayNames.memberEdited(member, fields) { (repository.refreshMembers() as? PkResult.Success)?.value } }
+                memberChanges.tryEmit { all -> all.map { if (it.uuid == member.uuid) member else it } }
+                scope.launch { relayNames.memberEdited(member, fields, members) }
             },
             onMemberDeleted = { uuid ->
-                scope.launch { relayNames.memberDeleted(uuid) { (repository.refreshMembers() as? PkResult.Success)?.value } }
+                memberChanges.tryEmit { all -> all.filterNot { it.uuid == uuid } }
+                scope.launch { relayNames.memberDeleted(uuid, members) }
             },
         ) { switch -> announcer.onSwitchRegistered(appContext, switch) }
         return repository

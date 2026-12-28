@@ -103,7 +103,7 @@ class SharingViewModelTest {
     private var loads = 0
 
     private var membersLoad = true
-    private val memberEdits = kotlinx.coroutines.flow.MutableSharedFlow<Member>()
+    private val memberChanges = kotlinx.coroutines.flow.MutableSharedFlow<MemberChange>()
     private var watchGone = emptySet<String>()
     private var loading: suspend () -> Unit = {}
 
@@ -121,7 +121,7 @@ class SharingViewModelTest {
         readWatchStatus = { watchGone },
         testFriend = { testAnswer(it) },
         relayWrites = relayWrites,
-        memberEdits = memberEdits,
+        memberChanges = memberChanges,
         testDiscord = { address, title -> discordPosts += address to title; discordAnswer() },
     ).also { created += it }
 
@@ -434,27 +434,33 @@ class SharingViewModelTest {
     }
 
     @Test
-    fun `a rename reaches the relay from here too, whether a reload is out, fails, or read the old name`() {
+    fun `the relay never gets a name back that this app knows is old, whether a reload is out, fails, or read it`() {
         val sam = alex.copy(name = "Sam")
-        val cases = listOf("reload fails" to false, "reload read the old name" to true)
-        for ((what, works) in cases) {
+        val changes = listOf<Triple<String, MemberChange, Boolean>>(
+            Triple("renamed here", { all -> all.map { if (it.uuid == sam.uuid) sam else it } }, true),
+            Triple("deleted here", { all -> all.filterNot { it.uuid == alex.uuid } }, false),
+            Triple("renamed elsewhere, seen by another fetch", { listOf(sam) }, true),
+        )
+        for ((what, change, named) in changes) for (works in listOf(false, true)) {
+            val case = "$what, reload works: $works"
             puts.clear()
             loading = {}
             membersLoad = true
             val vm = viewModel()
             eventually("initial sync") { puts.size == 1 }
+            assertTrue(case, "Alex" in puts.single())
             val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
             loading = { hold.await() }
             membersLoad = works
 
             vm.opened()
-            runBlocking { memberEdits.emit(sam) }
+            runBlocking { memberChanges.emit(change) }
             vm.removeFriend("nobody")
-            eventually("$what: an edit made meanwhile isn't held up") { puts.size == 2 }
+            eventually("$case: an edit made meanwhile isn't held up") { puts.size == 2 }
             hold.complete(Unit)
-            eventually("$what: reloaded") { !vm.state.value.loading && puts.size == 3 }
+            eventually("$case: reloaded") { !vm.state.value.loading && puts.size == 3 }
 
-            for (put in puts.drop(1)) assertTrue("$what: $put", "Sam" in put && "Alex" !in put)
+            for (put in puts.drop(1)) assertTrue("$case: $put", "Alex" !in put && ("Sam" in put) == named)
         }
     }
 

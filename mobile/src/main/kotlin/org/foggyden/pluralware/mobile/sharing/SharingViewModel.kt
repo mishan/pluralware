@@ -46,6 +46,8 @@ import org.foggyden.pluralware.shared.notify.Vapid
 import org.foggyden.pluralware.shared.repository.TokenStore
 import kotlin.coroutines.cancellation.CancellationException
 
+typealias MemberChange = (List<Member>) -> List<Member>
+
 /**
  * The phone's side of sharing switches with friends
  * (docs/notifications-design.md). It owns the [SharingConfig]: every change
@@ -63,8 +65,8 @@ class SharingViewModel(
     private val readWatchStatus: suspend () -> Set<String> = { SharingHandoff.readStatus(appContext) },
     /** Held for every write to the relay, by everything that writes to it. */
     private val relayWrites: Mutex = Mutex(),
-    /** Each member as edited in this app. */
-    private val memberEdits: Flow<Member> = emptyFlow(),
+    /** What this app learns of the system's members outside this screen, as changes to its list. */
+    private val memberChanges: Flow<MemberChange> = emptyFlow(),
     /** A test message to one friend; null if they're no longer one. */
     private val testFriend: suspend (String) -> SendOutcome? = { null },
     private val testDiscord: suspend (DiscordWebhook.Address, String) -> SendOutcome = { address, title ->
@@ -124,9 +126,7 @@ class SharingViewModel(
     /** Relays let go of while unreachable; see [SharingStore.orphanedRelays]. */
     val orphanedRelays: StateFlow<List<RelaySettings>> = sharingStore.orphanedRelays
 
-    private val editsWhileLoading = mutableListOf<Member>()
-
-    private fun List<Member>.with(edited: Member) = map { if (it.uuid == edited.uuid) edited else it }
+    private val changesWhileLoading = mutableListOf<MemberChange>()
 
     // Local edits run one at a time, each reading the config the previous one
     // saved. Relay uploads run one at a time on their own lock, each sending
@@ -139,15 +139,15 @@ class SharingViewModel(
         retryOrphans()
         // Kept up with even when a reload fails: RelayNameSync gives the relay each new name, and an
         // upload from here mustn't put the old one back.
-        memberEdits.onEach { edited ->
-            editsWhileLoading += edited
-            _state.update { it.copy(members = it.members.with(edited)) }
+        memberChanges.onEach { change ->
+            changesWhileLoading += change
+            _state.update { it.copy(members = change(it.members)) }
         }.launchIn(viewModelScope)
     }
 
     fun load() {
         _state.update { it.copy(loading = true, loadError = null) }
-        editsWhileLoading.clear()
+        changesWhileLoading.clear()
         viewModelScope.launch {
             val token = tokenStore.getToken() ?: run {
                 _state.update { it.copy(loading = false, loadError = "Connect your PluralKit account first.") }
@@ -156,7 +156,7 @@ class SharingViewModel(
             try {
                 val (system, members) = loadSystem(token)
                 _state.update {
-                    it.copy(loading = false, system = system, members = editsWhileLoading.fold(members) { all, edited -> all.with(edited) })
+                    it.copy(loading = false, system = system, members = changesWhileLoading.fold(members) { all, change -> change(all) })
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -546,7 +546,7 @@ class SharingViewModel(
         private val appContext: Context,
         private val relayWrites: Mutex,
         private val announcer: SwitchAnnouncer,
-        private val memberEdits: Flow<Member>,
+        private val memberChanges: Flow<MemberChange>,
     ) : androidx.lifecycle.ViewModelProvider.Factory by viewModelFactory({
         initializer {
             SharingViewModel(
@@ -554,7 +554,7 @@ class SharingViewModel(
                 sharingStore,
                 appContext,
                 relayWrites = relayWrites,
-                memberEdits = memberEdits,
+                memberChanges = memberChanges,
                 testFriend = { announcer.test(appContext, it) },
             )
         }
