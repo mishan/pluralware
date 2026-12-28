@@ -126,6 +126,9 @@ The plaintext is small JSON:
 A test message also has `"test": true`, and its own push `Topic`. It's shown beside the last switch and
 not kept as one. Receivers from before it existed show it as the latest until the next switch.
 
+A correction also has an `"id"`, so that a receiver can tell one from an equal one before it (a switch
+fixed to someone, away and back again) and from the same one delivered twice.
+
 - **Padded** to a fixed size bucket (512 bytes, or the next bucket up for unusually long names)
   before encryption, so the ciphertext's length doesn't give away how many names are in it.
 - **TTL of 12 hours.** A friend whose device is offline still gets the latest switch when it

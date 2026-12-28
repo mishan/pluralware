@@ -1,6 +1,7 @@
 package org.foggyden.pluralware.shared.notify
 
 import java.time.Instant
+import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.foggyden.pluralware.shared.model.Switch
@@ -59,6 +60,11 @@ data class SwitchPayload(
     val v: Int = 1,
     /** A message sent to try the connection, not a switch. */
     val test: Boolean = false,
+    /**
+     * Tells a correction from an equal one before it: a switch fixed to someone, away and
+     * back again has the same time and text twice. Switches have none, being told once.
+     */
+    val id: String? = null,
 ) {
     fun toBytes(): ByteArray = json.encodeToString(serializer(), this).toByteArray()
 
@@ -83,6 +89,7 @@ data class SwitchPayload(
             system = title,
             text = SwitchAnnouncement.correction(front, sharedMemberUuids),
             switchedAt = (front?.timestamp ?: now).toString(),
+            id = UUID.randomUUID().toString(),
         )
 
         fun fromBytes(bytes: ByteArray): SwitchPayload? =

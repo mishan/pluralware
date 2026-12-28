@@ -86,13 +86,19 @@ data class FollowEvent(
     val switchedAt: String,
     /** Epoch millis. What orders the history: a correction's [switchedAt] can be older than what it corrects. */
     val receivedAt: Long,
+    /** [SwitchPayload.id]. */
+    val id: String? = null,
 ) {
     val switchedAtInstant: Instant? get() = instantOrNull(switchedAt)
+
+    /** Whether this is [other] delivered again, or told by both the relay and an app. */
+    internal fun repeats(other: FollowEvent): Boolean =
+        switchedAt == other.switchedAt && text == other.text && id == other.id
 }
 
 /** What to keep of a push; null for a test, which isn't a switch. */
 fun SwitchPayload.followEvent(receivedAt: Long): FollowEvent? =
-    if (test) null else FollowEvent(text, switchedAt, receivedAt)
+    if (test) null else FollowEvent(text, switchedAt, receivedAt, id)
 
 private fun instantOrNull(iso: String): Instant? = runCatching { Instant.parse(iso) }.getOrNull()
 
@@ -136,7 +142,7 @@ class EncryptedFollowingStore(private val prefs: SharedPreferences) : FollowingS
             list.updating(instance) { follow ->
                 val kept = readHistory(instance)
                 // A retry, or the relay and an app both sending: told already, and maybe overtaken since.
-                if (kept.any { it.switchedAt == event.switchedAt && it.text == event.text }) return@updating follow
+                if (kept.any(event::repeats)) return@updating follow
                 putString(historyKey(instance), json.encodeToString(historySerializer, (listOf(event) + kept).take(MAX_HISTORY)))
                 latest = !follow.isAhead(event)
                 if (latest) follow.copy(lastText = event.text, lastSwitchedAt = event.switchedAt) else follow

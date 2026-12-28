@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -105,7 +106,8 @@ class FollowScreensTest {
     @Test
     fun `following takes an invite and a name, once it is one, and only once`() {
         var valid = false
-        compose.setContent {
+        val rotation = StateRestorationTester(compose)
+        rotation.setContent {
             PluralWareTheme {
                 FollowContent("That isn't a PluralWare invite.", onBack = {}, onFollow = { invite, name -> events += "$invite/$name"; valid })
             }
@@ -118,6 +120,8 @@ class FollowScreensTest {
         compose.onNodeWithText("Follow").performClick()
         valid = true
         repeat(3) { compose.onNodeWithText("Follow").performClick() }
+        rotation.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Follow").performClick()
 
         assertEquals("one that wasn't, then one that was", listOf("invite/Me", "invite/Me"), events)
     }
