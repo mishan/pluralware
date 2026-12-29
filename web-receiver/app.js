@@ -132,7 +132,8 @@ async function sendCode(f) {
   await codeSent(f);
 }
 
-const codeSent = (f) => PwDb.update(f.id, (now) => ({ ...now, codeChanged: false }));
+/** Unless there's a newer code by now: another tab can renew it while this one is still sharing. */
+const codeSent = (f) => PwDb.update(f.id, (now) => (now.followCode === f.followCode ? { ...now, codeChanged: false } : now));
 
 // --- rendering ---
 
@@ -175,6 +176,7 @@ function card(f, link) {
   const { headline, detail, action } = STEPS[f.step];
   const el = $('follow-card').content.firstElementChild.cloneNode(true);
   const at = (part) => el.querySelector(part);
+  el.dataset.key = f.id;
   const system = at('.system');
   system.textContent = f.system;
   if (link) system.href = `#system=${f.id}`;
@@ -192,14 +194,28 @@ function card(f, link) {
     el.classList.add('needs-you');
     at('.action').textContent = action;
     at('.action').dataset.follow = f.id;
+    if (busy.has(f.id)) at('.action').ariaBusy = 'true';
   }
   return el;
 }
 
-/** Makes `parent` hold `nodes`, changing what's there in place, so focus stays on what someone is using or reading. */
+/**
+ * Makes `parent` hold `nodes`, changing what's there in place, so focus stays on what someone is using or reading.
+ * One with a `data-key` only ever becomes the node with the same key, wherever that has moved to.
+ */
 function fill(parent, nodes) {
   nodes.forEach((node, i) => {
-    const old = parent.childNodes[i];
+    const key = node.dataset?.key;
+    let old = parent.childNodes[i];
+    if (old && old.dataset?.key !== key) {
+      const same = [...parent.childNodes].find((child) => child.dataset?.key === key) ?? node;
+      const focused = document.activeElement;
+      parent.insertBefore(same, old);
+      // Moving it takes the focus away.
+      if (same.contains(focused)) focused.focus({ preventScroll: true });
+      old = same;
+    }
+    if (old === node) return;
     if (!old) parent.append(node);
     else if (old.nodeName !== node.nodeName) old.replaceWith(node);
     else if (node.nodeType === Node.TEXT_NODE) {
@@ -215,20 +231,24 @@ function fill(parent, nodes) {
 
 const showError = (e) => { $('error').textContent = e.message || String(e); };
 
+// What's being done, by the follow it's for or else its button: a redraw in the meantime goes by this.
+const busy = new Set();
+
 /** Runs what a button asked for, once at a time, and says so if it fails. */
 async function attempt(button, work) {
-  if (button.ariaBusy === 'true') return;
+  const key = button.dataset.follow ?? button.id;
+  if (busy.has(key)) return;
   $('error').textContent = '';
+  busy.add(key);
   button.ariaBusy = 'true';
   try {
     await work();
-    button.ariaBusy = null;
-    await render();
   } catch (e) {
     showError(e);
-  } finally {
-    button.ariaBusy = null;
   }
+  busy.delete(key);
+  button.ariaBusy = null;
+  await redraw();
 }
 
 function historyDay([day, events]) {
