@@ -3,7 +3,7 @@
 // VAPID key. The browser decrypts each push before it gets here.
 'use strict';
 
-importScripts('db.js');
+importScripts('db.js', 'follows.js');
 
 /** The follow this registration belongs to, from its scope. */
 function followId() {
@@ -30,21 +30,27 @@ self.addEventListener('push', (event) => {
       await self.registration.showNotification('PluralWare', { body: 'A system you follow switched.' });
       return;
     }
+    let news = true;
+    let shown = payload;
     try {
-      // A test isn't a switch: it only shows that they have the follow code.
-      await PwDb.update(id, (f) => (payload.test
-        ? { ...f, reached: true }
-        : { ...f, lastText: payload.text, lastSwitchedAt: payload.switchedAt }));
+      await PwDb.update(id, (f) => {
+        const received = receive(f, payload, Date.now());
+        news = received.news;
+        // Something has to be shown, so for old news it's what already was.
+        if (!news) shown = { ...payload, text: f.lastText, switchedAt: f.lastSwitchedAt };
+        return received.follow;
+      });
     } catch (e) {
       // Never let bookkeeping cost the notification: browsers (Safari
       // especially) revoke subscriptions whose pushes show nothing.
     }
-    const when = Date.parse(payload.switchedAt);
+    const when = Date.parse(shown.switchedAt);
     await self.registration.showNotification(payload.system || follow.system, {
-      body: payload.text,
+      body: shown.text,
       // One notification per system, replaced by the next switch; a test's is beside it.
       tag: `pluralware-${id}${payload.test ? '-test' : ''}`,
-      renotify: true,
+      renotify: news,
+      silent: !news,
       timestamp: Number.isNaN(when) ? undefined : when,
       icon: new URL('../../icon-192.png', self.registration.scope).href,
     });
@@ -55,10 +61,12 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const app = new URL('../../', self.registration.scope).href;
+  const id = followId();
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = windows.find((w) => w.url.startsWith(app));
-    if (open) return open.focus();
-    return self.clients.openWindow(app);
+    if (!open) return self.clients.openWindow(id ? `${app}#system=${id}` : app);
+    if (id) open.postMessage({ type: 'open', id });
+    return open.focus();
   })());
 });
