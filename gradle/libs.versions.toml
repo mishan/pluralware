@@ -10,15 +10,15 @@ composeBom = "2024.12.01"
 navigationCompose = "2.8.5"
 
 # Wear-specific Compose libraries (versioned separately from regular Compose).
-wearComposeFoundation = "1.4.0"
-wearComposeMaterial = "1.4.0"
-wearComposeNavigation = "1.4.0"
+wearComposeFoundation = "1.4.1"
+wearComposeMaterial = "1.4.1"
+wearComposeNavigation = "1.4.1"
 wearTooling = "1.0.0"
 playServicesWearable = "19.0.0"
 
 # Tiles and Complications.
-wearTiles = "1.4.1"
-wearProtolayout = "1.2.1"
+wearTiles = "1.5.0"
+wearProtolayout = "1.3.0"
 wearWatchface = "1.2.1"
 # Bridges suspend functions to the ListenableFutures that TileService returns.
 concurrentFutures = "1.2.0"
