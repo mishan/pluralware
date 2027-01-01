@@ -5,9 +5,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -24,6 +31,7 @@ import org.foggyden.pluralware.shared.notify.DiscordWebhook
 import org.foggyden.pluralware.shared.notify.FollowCode
 import org.foggyden.pluralware.shared.notify.Friend
 import org.foggyden.pluralware.shared.notify.Invite
+import org.foggyden.pluralware.shared.notify.LastSent
 import org.foggyden.pluralware.shared.notify.NtfyServer
 import org.foggyden.pluralware.shared.notify.NtfyTopics
 import org.foggyden.pluralware.shared.notify.NotifyHttp
@@ -33,9 +41,12 @@ import org.foggyden.pluralware.shared.notify.RelaySettings
 import org.foggyden.pluralware.shared.notify.SendOutcome
 import org.foggyden.pluralware.shared.notify.SharingConfig
 import org.foggyden.pluralware.shared.notify.SharingStore
+import org.foggyden.pluralware.shared.notify.SwitchAnnouncer
 import org.foggyden.pluralware.shared.notify.Vapid
 import org.foggyden.pluralware.shared.repository.TokenStore
 import kotlin.coroutines.cancellation.CancellationException
+
+typealias MemberChange = (List<Member>) -> List<Member>
 
 /**
  * The phone's side of sharing switches with friends
@@ -54,6 +65,10 @@ class SharingViewModel(
     private val readWatchStatus: suspend () -> Set<String> = { SharingHandoff.readStatus(appContext) },
     /** Held for every write to the relay, by everything that writes to it. */
     private val relayWrites: Mutex = Mutex(),
+    /** What this app learns of the system's members outside this screen, as changes to its list. */
+    private val memberChanges: Flow<MemberChange> = emptyFlow(),
+    /** A test message to one friend; null if they're no longer one. */
+    private val testFriend: suspend (String) -> SendOutcome? = { null },
     private val testDiscord: suspend (DiscordWebhook.Address, String) -> SendOutcome = { address, title ->
         DiscordSender(NotifyHttp.create(BuildConfig.VERSION_NAME)).test(address, title)
     },
@@ -64,8 +79,16 @@ class SharingViewModel(
         val loadError: String? = null,
         val system: SystemInfo? = null,
         val members: List<Member> = emptyList(),
-        /** Friends this phone, the watch or the relay found no longer subscribed. */
-        val goneFriendIds: Set<String> = emptySet(),
+        /** Friends the watch or the relay reported no longer subscribed; see [gone]. */
+        val reportedGone: Set<String> = emptySet(),
+        /** The watch didn't get the last change. */
+        val watchBehind: Boolean = false,
+        /** Friends a test message is on its way to. */
+        val testing: Set<String> = emptySet(),
+        /** How each friend's last test from this screen went. */
+        val testResults: Map<String, SendOutcome> = emptyMap(),
+        /** Friends' new ids by the ones a test found them under, for a screen opened on the old one. */
+        val newIds: Map<String, String> = emptyMap(),
         val followCodeError: String? = null,
         /** Set after adding a Simple-mode friend, so the screen can show what to send them. */
         val newTopicUrl: String? = null,
@@ -79,6 +102,8 @@ class SharingViewModel(
         val discordError: String? = null,
         /** A Discord channel's test post is out; adding waits for Discord's answer. */
         val discordTesting: Boolean = false,
+        /** A Discord channel was just added. */
+        val discordAdded: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State())
@@ -89,8 +114,19 @@ class SharingViewModel(
     /** Each friend's last failed send from this phone, by friend id. */
     val failures: StateFlow<Map<String, String>> = sharingStore.failuresFlow
 
+    /** What each friend was last sent from this phone, by friend id. */
+    val lastSent: StateFlow<Map<String, LastSent>> = sharingStore.lastSentFlow
+
+    /** Friends this phone, the watch or the relay found no longer subscribed. */
+    val gone: StateFlow<Set<String>> =
+        combine(_state, sharingStore.goneFlow, sharingStore.peerGoneFlow) { state, own, peer ->
+            state.reportedGone + own.keys + peer.keys
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
     /** Relays let go of while unreachable; see [SharingStore.orphanedRelays]. */
     val orphanedRelays: StateFlow<List<RelaySettings>> = sharingStore.orphanedRelays
+
+    private val changesWhileLoading = mutableListOf<MemberChange>()
 
     // Local edits run one at a time, each reading the config the previous one
     // saved. Relay uploads run one at a time on their own lock, each sending
@@ -101,10 +137,17 @@ class SharingViewModel(
     init {
         load()
         retryOrphans()
+        // Kept up with even when a reload fails: RelayNameSync gives the relay each new name, and an
+        // upload from here mustn't put the old one back.
+        memberChanges.onEach { change ->
+            changesWhileLoading += change
+            _state.update { it.copy(members = change(it.members)) }
+        }.launchIn(viewModelScope)
     }
 
     fun load() {
         _state.update { it.copy(loading = true, loadError = null) }
+        changesWhileLoading.clear()
         viewModelScope.launch {
             val token = tokenStore.getToken() ?: run {
                 _state.update { it.copy(loading = false, loadError = "Connect your PluralKit account first.") }
@@ -112,7 +155,9 @@ class SharingViewModel(
             }
             try {
                 val (system, members) = loadSystem(token)
-                _state.update { it.copy(loading = false, system = system, members = members) }
+                _state.update {
+                    it.copy(loading = false, system = system, members = changesWhileLoading.fold(members) { all, change -> change(all) })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -123,15 +168,91 @@ class SharingViewModel(
                 runCatching { relayClient.status(relay) }.getOrNull()
             }
             _state.update {
-                it.copy(
-                    goneFriendIds = watchGone + sharingStore.goneFlow.value.keys +
-                        sharingStore.peerGoneFlow.value.keys + relayStatus?.gone.orEmpty(),
-                    relayConfigured = relayStatus?.configured == true,
-                )
+                it.copy(reportedGone = watchGone + relayStatus?.gone.orEmpty(), relayConfigured = relayStatus?.configured == true)
             }
             // Members are loaded now, so the relay's name list can be complete.
             requestRelaySync()
         }
+    }
+
+    /** Settings was opened again: what it shows may be out of date. */
+    fun opened() {
+        if (_state.value.loading) return
+        load()
+        retryOrphans()
+    }
+
+    /** A form opened afresh shows nothing left over from the last time. */
+    fun forgetFormState() = _state.update {
+        it.copy(
+            followCodeError = null, ntfyError = null, discordError = null, newTopicUrl = null, discordAdded = false,
+            relayRemoveFailed = false,
+        )
+    }
+
+    fun forgetTest(id: String) = _state.update { it.copy(testResults = it.testResults - id) }
+
+    fun sendTest(id: String) {
+        if (id in _state.value.testing) return
+        _state.update { it.copy(testing = it.testing + id, testResults = it.testResults - id) }
+        val reported = id in _state.value.reportedGone || id in sharingStore.peerGoneFlow.value
+        viewModelScope.launch {
+            val outcome = try {
+                testFriend(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SendOutcome.Failed(e.message ?: e.javaClass.simpleName)
+            }
+            // The watch or the relay would go on skipping them: it's under this id that they're marked gone.
+            val now = if (reported && outcome == SendOutcome.Delivered) Friend.newId() else id
+            if (now != id) {
+                _state.update { it.copy(newIds = it.newIds.mapValues { (_, last) -> if (last == id) now else last } + (id to now)) }
+                editLock.withLock {
+                    save(config.value.run { copy(friends = friends.map { if (it.id == id) it.withId(now) else it }) })
+                }
+            }
+            _state.update {
+                it.copy(testing = it.testing - id, testResults = if (outcome == null) it.testResults else it.testResults + (now to outcome))
+            }
+        }
+    }
+
+    fun rename(id: String, label: String) {
+        val name = label.trim().ifEmpty { return }
+        change { config ->
+            config.copy(
+                friends = config.friends.map { friend ->
+                    when {
+                        friend.id != id -> friend
+                        friend is Friend.Private -> friend.copy(label = name)
+                        friend is Friend.Simple -> friend.copy(label = name)
+                        else -> (friend as Friend.Discord).copy(label = name)
+                    }
+                },
+            )
+        }
+    }
+
+    /**
+     * A Private friend's new follow code. It takes a new id too: that drops
+     * every "gone" mark, here, on the watch and at the relay, which would
+     * otherwise go on skipping them. Returns whether it worked.
+     */
+    fun replaceFollowCode(id: String, text: String): Boolean {
+        val code = parseFollowCode(text) ?: return false
+        change { config ->
+            config.copy(
+                friends = config.friends.map {
+                    if (it.id == id && it is Friend.Private) it.copy(id = Friend.newId(), followCode = code) else it
+                },
+            )
+        }
+        return true
+    }
+
+    fun retryWatch() {
+        viewModelScope.launch { editLock.withLock { pushWatch(config.value) } }
     }
 
     fun toggleMember(uuid: String) = change { config ->
@@ -154,11 +275,7 @@ class SharingViewModel(
 
     /** Adds a Private-mode friend from the follow code they sent back. Returns whether it worked. */
     fun addFollowCode(text: String, label: String): Boolean {
-        val code = FollowCode.parse(text)
-        if (code == null) {
-            _state.update { it.copy(followCodeError = "That isn't a PluralWare follow code.") }
-            return false
-        }
+        val code = parseFollowCode(text) ?: return false
         if (config.value.vapid == null) {
             _state.update { it.copy(followCodeError = "Send them an invite first; the follow code answers it.") }
             return false
@@ -171,6 +288,12 @@ class SharingViewModel(
         )
         change { it.copy(friends = it.friends + friend) }
         return true
+    }
+
+    private fun parseFollowCode(text: String): FollowCode? {
+        val code = FollowCode.parse(text)
+        _state.update { it.copy(followCodeError = if (code == null) "That isn't a PluralWare follow code." else null) }
+        return code
     }
 
     fun setNtfyServer(baseUrl: String, accessToken: String) {
@@ -194,9 +317,9 @@ class SharingViewModel(
     /**
      * Adds a Discord channel from its webhook link (§15), once a test post
      * shows Discord takes it: a mistyped link, a deleted webhook or a forum
-     * channel fails now rather than on a switch. [onAdded] runs once it's saved.
+     * channel fails now rather than on a switch. [State.discordAdded] says it's saved.
      */
-    fun addDiscordChannel(url: String, label: String, onAdded: () -> Unit) {
+    fun addDiscordChannel(url: String, label: String) {
         if (_state.value.discordTesting) return
         val address = DiscordWebhook.parse(url)
         val error = when {
@@ -210,7 +333,7 @@ class SharingViewModel(
             _state.update { it.copy(discordError = error) }
             return
         }
-        _state.update { it.copy(discordError = null, discordTesting = true) }
+        _state.update { it.copy(discordError = null, discordTesting = true, discordAdded = false) }
         viewModelScope.launch {
             val problem = try {
                 when (val outcome = testDiscord(address, config.value.title)) {
@@ -242,7 +365,7 @@ class SharingViewModel(
                 webhookToken = address.token,
             )
             editLock.withLock { save(config.value.copy(friends = config.value.friends + friend)) }
-            onAdded()
+            _state.update { it.copy(discordAdded = true) }
         }
     }
 
@@ -263,6 +386,7 @@ class SharingViewModel(
             old.copy(adminSecret = secret)
         } else {
             old?.let { letGo(it) }
+            _state.update { it.copy(relayError = null, relayConfigured = false, relayRemoveFailed = false) }
             RelaySettings(url = trimmedUrl, adminSecret = secret)
         }
         save(config.value.copy(relay = next))
@@ -338,7 +462,7 @@ class SharingViewModel(
         viewModelScope.launch { sharingStore.removeOrphan(relay) }
     }
 
-    fun retryRelay() = requestRelaySync()
+    fun retryRelay() = if (_state.value.system == null) load() else requestRelaySync()
 
     private fun change(transform: (SharingConfig) -> SharingConfig) {
         viewModelScope.launch { editLock.withLock { save(transform(config.value)) } }
@@ -357,9 +481,14 @@ class SharingViewModel(
 
     private suspend fun saveLocally(next: SharingConfig) {
         sharingStore.set(next)
+        pushWatch(next)
+    }
+
+    private suspend fun pushWatch(config: SharingConfig) {
         // Best-effort: with no watch in reach, the Data Layer delivers it later.
         // The watch gets no relay secrets (forWatch).
-        runCatching { pushToWatch(next.forWatch()) }
+        val pushed = runCatching { pushToWatch(config.forWatch()) }
+        _state.update { it.copy(watchBehind = pushed.isFailure) }
     }
 
     /** Asks the relay to forget us; if it can't be reached, remembers it for later. */
@@ -416,7 +545,18 @@ class SharingViewModel(
         private val sharingStore: SharingStore,
         private val appContext: Context,
         private val relayWrites: Mutex,
+        private val announcer: SwitchAnnouncer,
+        private val memberChanges: Flow<MemberChange>,
     ) : androidx.lifecycle.ViewModelProvider.Factory by viewModelFactory({
-        initializer { SharingViewModel(tokenStore, sharingStore, appContext, relayWrites = relayWrites) }
+        initializer {
+            SharingViewModel(
+                tokenStore,
+                sharingStore,
+                appContext,
+                relayWrites = relayWrites,
+                memberChanges = memberChanges,
+                testFriend = { announcer.test(appContext, it) },
+            )
+        }
     })
 }

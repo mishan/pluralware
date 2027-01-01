@@ -14,11 +14,11 @@ class RelayNameSync(
     private val sharing: SharingStore,
     /**
      * Held for every write to the relay. An upload from a config read before
-     * the sharing screen changed it, or after Disconnect cleared it, would
+     * Settings changed it, or after Disconnect cleared it, would
      * undo that change.
      */
     private val relayWrites: Mutex,
-    /** Uploads [RelayConfig]. One that fails is caught up when the sharing screen next opens. */
+    /** Uploads [RelayConfig]. One that fails is caught up when Settings next opens. */
     private val upload: suspend (RelaySettings, RelayConfig) -> Unit,
 ) {
     /**

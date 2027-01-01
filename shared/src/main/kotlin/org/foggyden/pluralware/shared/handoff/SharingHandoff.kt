@@ -22,7 +22,7 @@ import org.foggyden.pluralware.shared.notify.SharingConfig
  * gone, and when. Each device writes its own DataItem with only its own
  * findings; the other stores them apart from its own
  * ([org.foggyden.pluralware.shared.notify.SharingStore.peerGoneFlow]), skips those
- * friends too, and shows them on the phone's sharing screen. Not secret; kept.
+ * friends too, and shows them in the phone's Settings. Not secret; kept.
  */
 object SharingHandoff {
     const val PATH = "/pluralware/sharing"

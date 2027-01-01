@@ -20,6 +20,9 @@ object FronterFormatter {
     /** Static title shown alongside the body on faces that render long-text titles. */
     const val TITLE = "Fronter"
 
+    /** What starts a [body] that names anyone. */
+    const val FRONTING = "Fronting: "
+
     /** How many names to spell out before collapsing the rest into "+N". */
     private const val MAX_NAMES = 2
 
@@ -27,7 +30,7 @@ object FronterFormatter {
     fun body(switch: Switch?): String = when {
         switch == null -> "No switches yet"
         switch.isSwitchOut -> "Switched out"
-        else -> "Fronting: " + joinNames(switch.members, capped = true)
+        else -> FRONTING + joinNames(switch.members, capped = true)
     }
 
     /** Screen-reader description; never truncated so every fronter is read out. */
@@ -39,6 +42,12 @@ object FronterFormatter {
 
     /** Every fronter's name, in order; none for no switches or a switch-out. */
     fun names(switch: Switch?): List<String> = switch?.members.orEmpty().map { it.displayLabel }
+
+    /**
+     * [body], or its screen-reader text, when it mustn't say who. None are known for a line
+     * cached before names were kept with it.
+     */
+    fun count(names: List<String>): String = if (names.isEmpty()) "Fronting" else "${names.size} fronting"
 
     private fun joinNames(members: List<Member>, capped: Boolean): String {
         val labels = members.map { it.displayLabel }

@@ -1,7 +1,11 @@
 package org.foggyden.pluralware.wear.complication
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.foggyden.pluralware.shared.api.PluralKitClientFactory
 import org.foggyden.pluralware.shared.api.PluralKitToken
@@ -16,6 +20,7 @@ import org.foggyden.pluralware.shared.repository.EncryptedTokenStore
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
 import org.foggyden.pluralware.shared.settings.LastFronterStore
 import org.foggyden.pluralware.wear.BuildConfig
+import org.foggyden.pluralware.wear.hidesNames
 import org.foggyden.pluralware.wear.tile.requestFronterTileUpdate
 
 /**
@@ -35,6 +40,8 @@ object FronterSurfaces {
     // requests reuse its connection pool instead of a fresh TLS handshake each.
     private var client: Pair<String, PluralKitRepository>? = null
 
+    internal var scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     internal fun source(context: Context): FronterSource {
         val appContext = context.applicationContext
         return FronterSource(
@@ -44,6 +51,7 @@ object FronterSurfaces {
             repositoryFor = ::repositoryFor,
             cache = LastFronterStore.get(appContext),
             wording = WATCH_WORDING,
+            hideNames = { hidesNames(appContext) },
         )
     }
 
@@ -70,6 +78,17 @@ object FronterSurfaces {
     suspend fun onTokenChanged(context: Context) {
         LastFronterStore.get(context).clear()
         requestUpdates(context)
+    }
+
+    /** Names were hidden or shown: the surfaces still say it the old way. */
+    fun onHideNamesChanged(context: Context) {
+        source(context).hurry()
+        requestUpdates(context)
+        // A fetch given up in the hurry may have left an old line there: ask again without one.
+        scope.launch {
+            delay(FronterSource.HURRY_FOR_MILLIS)
+            requestUpdates(context)
+        }
     }
 
     private fun requestUpdates(context: Context) {

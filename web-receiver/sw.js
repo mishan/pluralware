@@ -31,7 +31,10 @@ self.addEventListener('push', (event) => {
       return;
     }
     try {
-      await PwDb.update(id, (f) => ({ ...f, lastText: payload.text, lastSwitchedAt: payload.switchedAt }));
+      // A test isn't a switch: it only shows that they have the follow code.
+      await PwDb.update(id, (f) => (payload.test
+        ? { ...f, reached: true }
+        : { ...f, lastText: payload.text, lastSwitchedAt: payload.switchedAt }));
     } catch (e) {
       // Never let bookkeeping cost the notification: browsers (Safari
       // especially) revoke subscriptions whose pushes show nothing.
@@ -39,8 +42,8 @@ self.addEventListener('push', (event) => {
     const when = Date.parse(payload.switchedAt);
     await self.registration.showNotification(payload.system || follow.system, {
       body: payload.text,
-      // One notification per system, replaced by the next switch.
-      tag: `pluralware-${id}`,
+      // One notification per system, replaced by the next switch; a test's is beside it.
+      tag: `pluralware-${id}${payload.test ? '-test' : ''}`,
       renotify: true,
       timestamp: Number.isNaN(when) ? undefined : when,
       icon: new URL('../../icon-192.png', self.registration.scope).href,

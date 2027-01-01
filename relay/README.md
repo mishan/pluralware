@@ -59,7 +59,7 @@ config) before anything is buffered.
 
 ## Connect it
 
-In PluralWare on your phone: **Share with friends → Relay**.
+In PluralWare on your phone: **Settings → Relay**.
 
 1. Enter the relay's address and admin secret, and save. The app shows a `pk;s webhook …`
    command.

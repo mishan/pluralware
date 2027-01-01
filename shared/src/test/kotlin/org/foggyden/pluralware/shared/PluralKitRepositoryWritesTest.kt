@@ -700,6 +700,26 @@ class PluralKitRepositoryWritesTest {
     }
 
     @Test
+    fun `each front is told once, however many fixes led to it, and again once friends were told of another`() = runTest {
+        repository.refreshFronters()
+        val uuid = history().first().uuid
+        suspend fun fix(who: Int) = assertTrue(repository.setSwitchMembers(uuid, listOf(members()[who].uuid)).isSuccess())
+        client.failFetchesAfterWrite = 3
+        fix(4)
+        client.failFetchesAfterWrite = 0
+
+        fix(3)
+        fix(4)
+        fix(3)
+
+        // On the watch, which told friends. This phone hasn't refreshed since.
+        val mistake = client.pk.registerSwitch(listOf(members()[0].uuid))
+        repository.deleteSwitch(mistake.uuid)
+
+        assertEquals(listOf(3, 4, 3, 3).map { listOf(members()[it].uuid) }, corrected.map { front -> front!!.members.map { it.uuid } })
+    }
+
+    @Test
     fun `a delete's correction that had to wait isn't sent about a switch made since`() = runTest {
         client.failFetchesAfterWrite = 3
         assertTrue(repository.deleteSwitch(history().first().uuid).isSuccess())

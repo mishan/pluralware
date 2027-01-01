@@ -272,7 +272,7 @@ class PluralKitRepository(
         }
         if (result is PkResult.Success || result.refusedByPluralKit()) unsettledFixes.remove(uuid)
         switchesMayHaveChanged(result)
-        if (result is PkResult.Success) afterWrite { front -> if (front?.uuid == uuid) onFrontCorrected(before, front) }
+        if (result is PkResult.Success) afterWrite { front -> if (front?.uuid == uuid) corrected(before, front) }
         result
     }
 
@@ -361,7 +361,7 @@ class PluralKitRepository(
         if (result is PkResult.Success) onMemberDeleted(uuid)
         if (result is PkResult.Success) afterWrite(
             // A member delete never removes a switch: a different one was made since, elsewhere.
-            before?.let { front -> { after -> if (after?.uuid == front.uuid) onFrontCorrected(front, after) } },
+            before?.let { front -> { after -> if (after?.uuid == front.uuid) corrected(front, after) } },
         )
         result
     }
@@ -403,7 +403,7 @@ class PluralKitRepository(
             deletedFront?.let { deleted ->
                 { front ->
                     // A front that started after it was made since, elsewhere, and announced there.
-                    if (front == null || !front.timestamp.isAfter(deleted.timestamp)) onFrontCorrected(deleted, front)
+                    if (front == null || !front.timestamp.isAfter(deleted.timestamp)) corrected(deleted, front)
                 }
             },
         )
@@ -438,6 +438,16 @@ class PluralKitRepository(
 
     /** [front]: the current switch, if the delete reaches into it. */
     private class UnsettledDelete(val front: Switch?)
+
+    // The last correction friends were told of: the front before it, and after.
+    @Volatile private var told: Pair<Switch?, Switch?>? = null
+
+    /** Several fixes can end up told at once, after fetches that failed: all of them of the front there is now. */
+    private fun corrected(before: Switch?, after: Switch?) {
+        if (before == after || told == before to after) return
+        told = before to after
+        onFrontCorrected(before, after)
+    }
 
     // Corrections whose fetch after the write failed; the next fetch that works delivers them.
     private val pendingCorrections = ConcurrentLinkedQueue<(Switch?) -> Unit>()

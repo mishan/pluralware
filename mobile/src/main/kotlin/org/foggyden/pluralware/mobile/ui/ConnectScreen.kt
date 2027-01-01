@@ -18,7 +18,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -31,19 +30,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import org.foggyden.pluralware.mobile.ui.components.BackTopBar
 
-/** The signed-out screen: connect a PluralKit account, or open Following, which needs none. */
+/** Connecting a PluralKit account. */
 @Composable
 fun ConnectScreen(
     viewModel: ConnectViewModel,
-    onOpenFollowing: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
     ConnectContent(
         state = state,
         onInputChange = viewModel::onInputChange,
         onConnect = viewModel::connect,
-        onOpenFollowing = onOpenFollowing,
+        onBack = onBack,
     )
 }
 
@@ -52,22 +52,17 @@ internal fun ConnectContent(
     state: ConnectState,
     onInputChange: (String) -> Unit,
     onConnect: () -> Unit,
-    onOpenFollowing: () -> Unit,
+    onBack: () -> Unit,
 ) {
-    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+    Scaffold(topBar = { BackTopBar("Connect PluralKit", onBack = onBack) }) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = "PluralWare",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
             Text(
                 text = "Connect your PluralKit account to see who's fronting and log switches from this phone.",
                 style = MaterialTheme.typography.bodyLarge,
@@ -126,16 +121,6 @@ internal fun ConnectContent(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                     )
                 }
-            }
-
-            // Following someone else's switches doesn't need an account of your own.
-            Text(
-                text = "Only here to follow a friend's switches? You don't need an account for that.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = onOpenFollowing, modifier = Modifier.fillMaxWidth()) {
-                Text("Following")
             }
         }
     }

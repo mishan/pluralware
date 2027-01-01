@@ -8,8 +8,13 @@ import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.foggyden.pluralware.shared.handoff.SettingsHandoff
 import org.foggyden.pluralware.shared.handoff.SharingHandoff
 import org.foggyden.pluralware.shared.handoff.MemberSync
@@ -64,6 +69,9 @@ internal suspend fun receiveFromPhone(context: Context, changed: List<Pair<Uri, 
     val memberItems = changed.filter { (uri, _) -> uri.path == MemberSync.PATH }
     if (listOf(tokenItems, settingsItems, sharingItems, statusItems, switchItems, memberItems).all { it.isEmpty() }) return
 
+    // Before the token, which has the complication and tile ask who's fronting:
+    // they have to know by then whether to say.
+    if (settingsItems.isNotEmpty()) settingsLock.withLock { applySettings(context, settingsItems.map { it.second }) }
     if (tokenItems.isNotEmpty()) {
         val store = EncryptedTokenStore.get(context)
         val dataClient = Wearable.getDataClient(context)
@@ -98,12 +106,6 @@ internal suspend fun receiveFromPhone(context: Context, changed: List<Pair<Uri, 
         // After the config above, so marks for friends it removes are dropped.
         SharingHandoff.receiveStatus(context, statusItems.map { (uri, item) -> uri.host to item.dataMap })
     }
-    if (settingsItems.isNotEmpty()) {
-        // Latest-wins: apply the most recent settings item; keep the DataItem.
-        val (_, item) = settingsItems.last()
-        LocalSettingsStore.get(context)
-            .setRefreshInterval(SettingsHandoff.read(item).refreshInterval)
-    }
     // Last, each on its own: they read encrypted stores, and a throw in
     // one mustn't cost the items before it or the other, which the
     // Data Layer won't deliver again.
@@ -133,21 +135,63 @@ internal suspend fun receiveFromPhone(context: Context, changed: List<Pair<Uri, 
  * for an item already on the watch.
  */
 suspend fun catchUpWithPhone(context: Context) {
-    val dataClient = Wearable.getDataClient(context)
-    val items = listOf(TokenHandoff.PATH, SharingHandoff.PATH, SettingsHandoff.PATH).flatMap { path ->
-        // Each on its own, so one failed query doesn't cost the others; the next launch asks again.
-        try {
-            val buffer = dataClient.getDataItems(Uri.Builder().scheme("wear").path(path).build()).await()
-            try {
-                buffer.map { it.uri to DataMapItem.fromDataItem(it) }
-            } finally {
-                buffer.release()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
+    settingsLock.withLock { readBackSettings(context) }
+    val items = listOf(TokenHandoff.PATH, SharingHandoff.PATH).flatMap { itemsAt(context, it).orEmpty() }
     if (items.isNotEmpty()) receiveFromPhone(context, items)
 }
+
+/** What's at [path] now, or null if it can't be read. */
+private suspend fun itemsAt(context: Context, path: String): List<Pair<Uri, DataMapItem>>? = try {
+    val buffer = Wearable.getDataClient(context).getDataItems(Uri.Builder().scheme("wear").path(path).build()).await()
+    try {
+        buffer.map { it.uri to DataMapItem.fromDataItem(it) }
+    } finally {
+        buffer.release()
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    null
+}
+
+// Held from reading settings to storing them, so older ones can't land over newer.
+private val settingsLock = Mutex()
+
+private suspend fun applySettings(context: Context, items: List<DataMapItem>) {
+    LocalSettingsStore.get(context).setRefreshInterval(SettingsHandoff.read(items.last()).refreshInterval)
+    // The last that says: another phone's app may be too old to.
+    items.mapNotNull(SettingsHandoff::hideNames).lastOrNull()?.let { storeHideNames(context, it) }
+}
+
+private suspend fun storeHideNames(context: Context, hide: Boolean) {
+    val store = LocalSettingsStore.get(context)
+    // Until it's known, names may have been hidden for want of an answer.
+    val changed = !store.knowsHideNames || hide != store.getSettings().hideNames
+    store.setHideNames(hide)
+    if (changed) FronterSurfaces.onHideNamesChanged(context)
+}
+
+/** Applies the settings the phone keeps here, whenever they came. False if they can't be read. */
+private suspend fun readBackSettings(context: Context): Boolean {
+    val items = withTimeoutOrNull(SETTINGS_WAIT_MILLIS) { itemsAt(context, SettingsHandoff.PATH) } ?: return false
+    val store = LocalSettingsStore.get(context)
+    items.lastOrNull()?.let { (_, item) -> store.setRefreshInterval(SettingsHandoff.read(item).refreshInterval) }
+    // A phone used before may have left one too, and they come in no order: any that hides, hides.
+    val answers = items.mapNotNull { (_, item) -> SettingsHandoff.hideNames(item) }
+    if (!store.knowsHideNames && answers.isNotEmpty()) storeHideNames(context, answers.any { it })
+    return true
+}
+
+/**
+ * Whether the complication and tile must leave names out. If the phone's answer was never
+ * stored, it's looked for in the item the phone keeps here: a version of this app from before
+ * the setting, or none at all, may have been here when it came, and the same settings sent
+ * again don't arrive. Unable to look, they're left out.
+ */
+internal suspend fun hidesNames(context: Context): Boolean {
+    val store = withContext(Dispatchers.IO) { LocalSettingsStore.get(context) }
+    val sure = store.knowsHideNames || settingsLock.withLock { store.knowsHideNames || readBackSettings(context) }
+    return !sure || store.getSettings().hideNames
+}
+
+private const val SETTINGS_WAIT_MILLIS = 2_000L

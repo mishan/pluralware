@@ -116,9 +116,9 @@ async function render() {
       ? `Since ${when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
       : '';
     const code = card.querySelector('.code');
-    code.hidden = !waiting;
+    code.hidden = !waiting || Boolean(f.reached);
     card.querySelector('.share-code').addEventListener('click', () =>
-      share(`Here's my PluralWare follow code. Paste it under Share with friends:\n\n${f.followCode}`));
+      share(`Here's my PluralWare follow code. In PluralWare, open Settings, then Friends, and tap Enter a follow code.\n\n${f.followCode}`));
     card.querySelector('.unfollow').addEventListener('click', async () => {
       if (!confirm(`Stop following ${f.system}?`)) return;
       await unfollow(f.id);

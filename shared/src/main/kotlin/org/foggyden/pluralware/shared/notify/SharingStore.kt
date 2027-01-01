@@ -9,9 +9,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import org.foggyden.pluralware.shared.repository.EncryptedPrefs
+
+/** The last thing a friend was sent. It stays on the device that sent it. */
+@Serializable
+data class LastSent(val text: String, val atEpochMillis: Long)
 
 /**
  * Where a device keeps its [SharingConfig], and the friends whose push
@@ -41,8 +46,11 @@ interface SharingStore {
     /** Why the last send to each friend failed, if it did, from this device's own sends. */
     val failuresFlow: StateFlow<Map<String, String>>
 
-    /** Records [failed] friends' reasons, and forgets those of friends since [delivered] to. */
-    suspend fun recordFailures(failed: Map<String, String>, delivered: Set<String>)
+    /** What each friend was last sent by this device, by friend id. */
+    val lastSentFlow: StateFlow<Map<String, LastSent>>
+
+    /** Records [failed] friends' reasons, forgets those of [settled] friends, and keeps what was [sent]. */
+    suspend fun recordSends(failed: Map<String, String>, settled: Set<String>, sent: Map<String, LastSent> = emptyMap())
 
     suspend fun set(config: SharingConfig)
     suspend fun markGone(friendIds: Set<String>, atEpochMillis: Long)
@@ -89,9 +97,12 @@ class InMemorySharingStore(initial: SharingConfig = SharingConfig()) : SharingSt
     override val orphanedRelays: StateFlow<List<RelaySettings>> = _orphans.asStateFlow()
     private val _failures = MutableStateFlow(emptyMap<String, String>())
     override val failuresFlow: StateFlow<Map<String, String>> = _failures.asStateFlow()
-    override suspend fun recordFailures(failed: Map<String, String>, delivered: Set<String>) {
+    private val _lastSent = MutableStateFlow(emptyMap<String, LastSent>())
+    override val lastSentFlow: StateFlow<Map<String, LastSent>> = _lastSent.asStateFlow()
+    override suspend fun recordSends(failed: Map<String, String>, settled: Set<String>, sent: Map<String, LastSent>) {
         // Only current friends: a send can finish after its friend was removed.
-        _failures.value = GoneFriends.retain(_failures.value - delivered + failed, _config.value)
+        _failures.value = GoneFriends.retain(_failures.value - settled + failed, _config.value)
+        _lastSent.value = GoneFriends.retain(_lastSent.value + sent, _config.value)
     }
     override suspend fun setPeerGone(gone: Map<String, Long>) {
         _peerGone.value = GoneFriends.retain(gone, _config.value)
@@ -105,6 +116,7 @@ class InMemorySharingStore(initial: SharingConfig = SharingConfig()) : SharingSt
         _gone.value = GoneFriends.retain(_gone.value, config)
         _peerGone.value = GoneFriends.retain(_peerGone.value, config)
         _failures.value = GoneFriends.retain(_failures.value, config)
+        _lastSent.value = GoneFriends.retain(_lastSent.value, config)
     }
     override suspend fun markGone(friendIds: Set<String>, atEpochMillis: Long) {
         _gone.value = _gone.value + friendIds.associateWith { atEpochMillis }
@@ -116,6 +128,7 @@ class InMemorySharingStore(initial: SharingConfig = SharingConfig()) : SharingSt
         _gone.value = emptyMap()
         _peerGone.value = emptyMap()
         _failures.value = emptyMap()
+        _lastSent.value = emptyMap()
     }
 }
 
@@ -136,12 +149,25 @@ class EncryptedSharingStore private constructor(appContext: Context) : SharingSt
     private val _failures = MutableStateFlow(readFailures())
     override val failuresFlow: StateFlow<Map<String, String>> = _failures.asStateFlow()
 
-    override suspend fun recordFailures(failed: Map<String, String>, delivered: Set<String>) = write {
+    private val _lastSent = MutableStateFlow(readLastSent())
+    override val lastSentFlow: StateFlow<Map<String, LastSent>> = _lastSent.asStateFlow()
+
+    override suspend fun recordSends(failed: Map<String, String>, settled: Set<String>, sent: Map<String, LastSent>) = write {
         // Only current friends: a send can finish after its friend was removed.
-        val failures = GoneFriends.retain(_failures.value - delivered + failed, _config.value)
-        prefs.edit().putString(KEY_FAILURES, failuresJson.encodeToString(failuresSerializer, failures)).commit()
+        val failures = GoneFriends.retain(_failures.value - settled + failed, _config.value)
+        val lastSent = GoneFriends.retain(_lastSent.value + sent, _config.value)
+        prefs.edit()
+            .putString(KEY_FAILURES, failuresJson.encodeToString(failuresSerializer, failures))
+            .putString(KEY_LAST_SENT, failuresJson.encodeToString(lastSentSerializer, lastSent))
+            .commit()
         _failures.value = failures
+        _lastSent.value = lastSent
     }
+
+    private fun readLastSent(): Map<String, LastSent> =
+        prefs.getString(KEY_LAST_SENT, null)
+            ?.let { runCatching { failuresJson.decodeFromString(lastSentSerializer, it) }.getOrNull() }
+            .orEmpty()
 
     private fun readFailures(): Map<String, String> =
         prefs.getString(KEY_FAILURES, null)
@@ -167,16 +193,19 @@ class EncryptedSharingStore private constructor(appContext: Context) : SharingSt
         val gone = GoneFriends.retain(_gone.value, config)
         val peerGone = GoneFriends.retain(_peerGone.value, config)
         val failures = GoneFriends.retain(_failures.value, config)
+        val lastSent = GoneFriends.retain(_lastSent.value, config)
         prefs.edit()
             .putString(KEY_CONFIG, config.toJson())
             .putStringSet(KEY_GONE, gone.encoded())
             .putStringSet(KEY_PEER_GONE, peerGone.encoded())
             .putString(KEY_FAILURES, failuresJson.encodeToString(failuresSerializer, failures))
+            .putString(KEY_LAST_SENT, failuresJson.encodeToString(lastSentSerializer, lastSent))
             .commit()
         _config.value = config
         _gone.value = gone
         _peerGone.value = peerGone
         _failures.value = failures
+        _lastSent.value = lastSent
     }
 
     override suspend fun markGone(friendIds: Set<String>, atEpochMillis: Long) =
@@ -201,11 +230,12 @@ class EncryptedSharingStore private constructor(appContext: Context) : SharingSt
 
     override suspend fun clear() = write {
         // Orphaned relays outlive a sign-out: they're exactly what it leaves behind.
-        prefs.edit().remove(KEY_CONFIG).remove(KEY_GONE).remove(KEY_PEER_GONE).remove(KEY_FAILURES).commit()
+        prefs.edit().remove(KEY_CONFIG).remove(KEY_GONE).remove(KEY_PEER_GONE).remove(KEY_FAILURES).remove(KEY_LAST_SENT).commit()
         _config.value = SharingConfig()
         _gone.value = emptyMap()
         _peerGone.value = emptyMap()
         _failures.value = emptyMap()
+        _lastSent.value = emptyMap()
     }
 
     // Writes use commit(), not apply(): they already run on IO, and the watch
@@ -226,8 +256,10 @@ class EncryptedSharingStore private constructor(appContext: Context) : SharingSt
         private const val KEY_PEER_GONE = "peer_gone_friends"
         private const val KEY_ORPHANS = "orphaned_relays"
         private const val KEY_FAILURES = "failures"
+        private const val KEY_LAST_SENT = "last_sent"
         private val failuresJson = kotlinx.serialization.json.Json
         private val failuresSerializer = MapSerializer(String.serializer(), String.serializer())
+        private val lastSentSerializer = MapSerializer(String.serializer(), LastSent.serializer())
         private val orphansJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         private val orphansSerializer = kotlinx.serialization.builtins.ListSerializer(RelaySettings.serializer())
 
