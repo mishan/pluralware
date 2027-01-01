@@ -37,11 +37,10 @@ const PwDb = (() => {
     get: (id) => run('readonly', (s) => s.get(id)),
     put: (follow) => run('readwrite', (s) => s.put(follow)),
     remove: (id) => run('readwrite', (s) => s.delete(id)),
-    /** Applies `change` to one follow, if it still exists. */
-    async update(id, change) {
-      const follow = await this.get(id);
-      if (follow) await this.put(change(follow));
-      return follow;
-    },
+    /** Applies `change` to one follow, if it still exists, with no other write in between. */
+    update: (id, change) => run('readwrite', (s) => {
+      const get = s.get(id);
+      get.onsuccess = () => { if (get.result) s.put(change(get.result)); };
+    }),
   };
 })();
