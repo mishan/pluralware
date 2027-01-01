@@ -260,7 +260,12 @@ class PluralKitRepository(
         val earlier = unsettledFixes[uuid]
         val retrying = earlier?.members == memberUuids
         // A refresh since a lost try may already show the fix: keep the front from before it.
-        val before = if (retrying) earlier?.before else _loadedFronters.value?.switch?.takeIf { it.uuid == uuid }
+        // One that already has these members is out of date if this works: PluralKit refuses an unchanged list.
+        val before = if (retrying) {
+            earlier?.before
+        } else {
+            _loadedFronters.value?.switch?.takeIf { it.uuid == uuid && it.members.map(Member::uuid) != memberUuids }
+        }
         unsettledFixes[uuid] = UnsettledFix(memberUuids, before)
         val result = runCatchingPk {
             try {

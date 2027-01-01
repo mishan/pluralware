@@ -745,6 +745,17 @@ class PluralKitRepositoryWritesTest {
     }
 
     @Test
+    fun `a members fix back to what this device last saw still tells friends, as another device changed it between`() = runTest {
+        repository.refreshFronters()
+        val seen = history().first()
+        client.pk.setSwitchMembers(seen.uuid, listOf(members()[4].uuid))
+
+        assertTrue(repository.setSwitchMembers(seen.uuid, seen.members.map { it.uuid }).isSuccess())
+
+        assertEquals(listOf(seen.members), corrected.map { it?.members })
+    }
+
+    @Test
     fun `a members fix retried after its response was lost still knows the front it replaced`() = runTest {
         repository.refreshFronters()
         val latest = history().first()
