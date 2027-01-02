@@ -172,6 +172,7 @@ class SharingScreensTest {
                             actions = FriendActions(
                                 test = { events += "test" },
                                 newCode = { events += "code:$it"; true },
+                                history = { events += "history:$it" },
                                 rename = { events += "rename:$it" },
                                 remove = { events += "remove" },
                             ),
@@ -204,6 +205,22 @@ class SharingScreensTest {
             says.forEach(::shown)
         }
         absent(fromPhone)
+    }
+
+    @Test
+    fun `seeing history can be turned on and off, where it can be`() {
+        friend(Detail(alex))
+        for (on in listOf(true, false)) {
+            detail = Detail(alex.copy(history = on))
+            compose.onNode(isToggleable()).performScrollTo().run { if (on) assertIsOn() else assertIsOff() }.performClick()
+        }
+        assertEquals(listOf("history:false", "history:true"), events)
+
+        for ((to, says) in listOf(kit to "stay in their ntfy app", server to "stay in the channel")) {
+            detail = Detail(to)
+            shown(says)
+            compose.onNode(isToggleable()).assertDoesNotExist()
+        }
     }
 
     @Test

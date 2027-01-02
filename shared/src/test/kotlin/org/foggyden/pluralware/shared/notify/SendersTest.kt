@@ -1,5 +1,7 @@
 package org.foggyden.pluralware.shared.notify
 
+import io.mockk.mockk
+import io.mockk.coEvery
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -167,6 +169,28 @@ class SendersTest {
         )
         val paths = List(3) { server.takeRequest(1, TimeUnit.SECONDS)!!.path }.toSet()
         assertEquals(setOf("/push/sam", "/push/gone", "/"), paths)
+    }
+
+    @Test
+    fun `whatever is sent asks for no history from friends who may not see it`() = runTest {
+        val sent = mutableListOf<Pair<String, Boolean>>()
+        val webPush = mockk<WebPushSender>()
+        coEvery { webPush.send(any(), any(), any()) } answers {
+            sent += firstArg<Friend.Private>().id to thirdArg<SwitchPayload>().history
+            SendOutcome.Delivered
+        }
+        val off = privateFriend().copy(id = "off", history = false)
+        val config = SharingConfig(friends = listOf(privateFriend().copy(id = "on"), off), vapid = Vapid.generate())
+        val sharer = SwitchSharer(webPush, NtfySender(http), discord())
+
+        sharer.announce(config, Switch("s", Instant.EPOCH, emptyList()))
+        sharer.announceCorrection(config, null)
+        for (friend in config.friends) sharer.test(config, friend, Instant.EPOCH)
+
+        assertEquals(List(3) { listOf("on" to true, "off" to false) }.flatten().toSet(), sent.toSet())
+        assertEquals(6, sent.size)
+        assertTrue("\"history\"" !in String(payload.toBytes()))
+        assertTrue("\"history\":false" in String(payload.copy(history = false).toBytes()))
     }
 
     @Test

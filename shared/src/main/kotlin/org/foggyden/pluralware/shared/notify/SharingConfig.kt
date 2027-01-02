@@ -79,6 +79,8 @@ sealed interface Friend {
         override val id: String,
         override val label: String,
         val followCode: FollowCode,
+        /** Whether their app may list past switches. On for friends from before this could be chosen; off for new ones. */
+        val history: Boolean = true,
     ) : Friend
 
     /** Plain messages on an ntfy topic (§5). */

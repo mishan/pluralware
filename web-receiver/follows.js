@@ -15,21 +15,34 @@ function historyOf(follow) {
 /**
  * `follow` with a push's payload kept. `news` is false for one told already
  * (a retry, or the relay and an app both sending) or older than the latest.
+ * A payload with `history: false` has only the latest kept, and any before it deleted.
  */
 function receive(follow, payload, receivedAt) {
   // Any push shows that they have the current follow code.
   const reached = { ...follow, reached: true, codeChanged: false };
-  // A test isn't a switch.
-  if (payload.test) return { follow: reached, news: true };
-  const event = { text: payload.text, switchedAt: payload.switchedAt, id: payload.id ?? null, receivedAt };
+  const keep = (next, history, noHistory) => ({
+    ...next,
+    noHistory,
+    // The latest stays, to know it by if it's told again.
+    history: noHistory
+      ? history.filter((e) => e.text === next.lastText && e.switchedAt === next.lastSwitchedAt).slice(0, 1)
+      : history.slice(0, MAX_HISTORY),
+  });
   const kept = historyOf(follow);
+  // A test isn't a switch.
+  if (payload.test) return { follow: keep(reached, kept, payload.history === false), news: true };
+  const event = { text: payload.text, switchedAt: payload.switchedAt, id: payload.id ?? null, receivedAt };
   const told = kept.some((e) => e.text === event.text && e.switchedAt === event.switchedAt && (e.id ?? null) === event.id);
-  if (told) return { follow: reached, news: false };
-  // A correction may well be older: deleting the latest switch goes back to the one before.
-  const late = Date.parse(event.switchedAt) < Date.parse(follow.lastSwitchedAt) && !event.text.startsWith('Correction: ');
-  const next = { ...reached, history: [event, ...kept].slice(0, MAX_HISTORY) };
-  if (late) return { follow: next, news: false };
-  return { follow: { ...next, lastText: event.text, lastSwitchedAt: event.switchedAt }, news: true };
+  if (told) return { follow: keep(reached, kept, follow.noHistory ?? false), news: false };
+  const correction = event.text.startsWith('Correction: ');
+  // No newer than one already told, which may since have been corrected or deleted. A correction may
+  // well be older: deleting the latest switch goes back to the one before.
+  const late = !correction && [follow.lastSwitchedAt, follow.newestAt].some((t) => Date.parse(event.switchedAt) <= Date.parse(t));
+  // One told late may be from before they changed what may be kept.
+  if (late) return { follow: keep(reached, [event, ...kept], follow.noHistory ?? false), news: false };
+  const newestAt = correction ? follow.newestAt ?? follow.lastSwitchedAt : event.switchedAt;
+  const next = { ...reached, lastText: event.text, lastSwitchedAt: event.switchedAt, newestAt };
+  return { follow: keep(next, [event, ...kept], payload.history === false), news: true };
 }
 
 /** Where a follow stands: 'stopped', 'code-changed', 'send-code' or 'live'. `endpoint`: where its pushes go now, or null. */

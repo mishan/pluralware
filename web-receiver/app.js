@@ -324,7 +324,10 @@ async function render() {
       await unfollow(system.id);
       goHome();
     });
-    const history = historyOf(system);
+    const history = system.noHistory ? [] : historyOf(system);
+    $('no-history').textContent = system.noHistory
+      ? "They've chosen to share only their latest switch."
+      : 'Their switches will be listed here as they arrive.';
     $('no-history').hidden = history.length > 0;
     fill($('history'), byDay(history).map(historyDay));
   } else {

@@ -1,10 +1,13 @@
 package org.foggyden.pluralware.mobile.sharing
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,9 +17,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
 import java.time.Instant
 import org.foggyden.pluralware.mobile.ui.LocalClock
 import org.foggyden.pluralware.mobile.ui.components.ConfirmDialog
@@ -73,6 +78,7 @@ internal data class FriendActions(
     val test: () -> Unit = {},
     /** Returns whether the code was one. */
     val newCode: (String) -> Boolean = { false },
+    val history: (Boolean) -> Unit = {},
     val rename: (String) -> Unit = {},
     val remove: () -> Unit = {},
 )
@@ -121,6 +127,27 @@ internal fun FriendContent(
                 result + if (relaySends) " This went from your phone, not your relay." else "",
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
+        }
+
+        when (friend) {
+            is Friend.Private -> {
+                SettingsGroup {
+                    SettingsRow(
+                        "Can see history",
+                        second = "Their PluralWare lists your past switches. Off, it keeps only the latest.",
+                        modifier = Modifier.toggleable(value = friend.history, role = Role.Switch, onValueChange = actions.history),
+                    ) {
+                        Switch(checked = friend.history, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+                Hint(
+                    "A change reaches them with your next switch or test. Turning it off then deletes the list they have, " +
+                        "if their PluralWare is up to date. Nothing can stop them keeping a list of their own." +
+                        if (relaySends) " Your relay has to be up to date too." else " So does the PluralWare on your watch, if you have one.",
+                )
+            }
+            is Friend.Simple -> Hint("Past messages stay in their ntfy app, so they can look back at your switches.")
+            is Friend.Discord -> Hint("Past messages stay in the channel, so anyone in it can look back at your switches.")
         }
 
         if (friend is Friend.Private) {

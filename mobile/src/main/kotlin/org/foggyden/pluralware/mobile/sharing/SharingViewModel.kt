@@ -251,6 +251,10 @@ class SharingViewModel(
         return true
     }
 
+    fun setHistory(id: String, on: Boolean) = change { config ->
+        config.copy(friends = config.friends.map { if (it.id == id && it is Friend.Private) it.copy(history = on) else it })
+    }
+
     fun retryWatch() {
         viewModelScope.launch { editLock.withLock { pushWatch(config.value) } }
     }
@@ -285,6 +289,7 @@ class SharingViewModel(
             id = Friend.newId(),
             label = label.trim().ifEmpty { code.name },
             followCode = code,
+            history = false,
         )
         change { it.copy(friends = it.friends + friend) }
         return true

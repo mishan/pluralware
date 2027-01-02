@@ -129,8 +129,8 @@ export function createRelay({ store, adminSecret, fetch = globalThis.fetch, now 
     return header.startsWith('Bearer ') && sameSecret(header.slice(7), adminSecret);
   };
 
-  async function sendTo(friend, config, payload, text) {
-    if (friend.type === 'discord') return postToDiscord(fetch, friend, config.title, text);
+  async function sendTo(friend, config, payload) {
+    if (friend.type === 'discord') return postToDiscord(fetch, friend, config.title, payload.text);
     try {
       let response;
       if (friend.type === 'private') {
@@ -147,7 +147,10 @@ export function createRelay({ store, adminSecret, fetch = globalThis.fetch, now 
             ...(isApplePush(endpoint) ? {} : { topic: 'front' }),
             authorization: await vapidAuthorization(endpoint, config.vapid, now()),
           },
-          body: await encrypt(friend.followCode, payload),
+          // Asks their app to keep only the latest switch.
+          body: await encrypt(friend.followCode, new TextEncoder().encode(JSON.stringify(
+            friend.history === false ? { ...payload, history: false } : payload,
+          ))),
         });
         if (response.status === 404 || response.status === 410) return 'gone';
         // Apple's push service answers a refusal with {"reason":"<rule broken>"}; nothing else is kept.
@@ -162,7 +165,7 @@ export function createRelay({ store, adminSecret, fetch = globalThis.fetch, now 
             'content-type': 'application/json',
             ...(config.ntfy.accessToken ? { authorization: `Bearer ${config.ntfy.accessToken}` } : {}),
           },
-          body: JSON.stringify({ topic: friend.topic, title: config.title, message: text }),
+          body: JSON.stringify({ topic: friend.topic, title: config.title, message: payload.text }),
         });
       }
       return response.ok ? 'delivered' : `failed: HTTP ${response.status}`;
@@ -172,20 +175,19 @@ export function createRelay({ store, adminSecret, fetch = globalThis.fetch, now 
   }
 
   async function announceSwitch(config, sw) {
-    const text = announce(sw.members ?? [], config.names);
-    const payload = new TextEncoder().encode(JSON.stringify({
+    const payload = {
       system: config.title,
-      text,
+      text: announce(sw.members ?? [], config.names),
       switchedAt: sw.timestamp,
       v: 1,
-    }));
+    };
     const at = now();
     const goneBefore = (await store.get('gone')) ?? {};
     const friends = config.friends.filter((f) => KNOWN_TYPES.has(f.type) && !(
       // A Discord webhook that's gone isn't tried again: Discord asks so.
       (f.type === 'discord' && Object.hasOwn(goneBefore, f.id)) || at - (goneBefore[f.id] ?? -Infinity) < GONE_RETRY_MS
     ));
-    const outcomes = await Promise.all(friends.map((f) => sendTo(f, config, payload, text)));
+    const outcomes = await Promise.all(friends.map((f) => sendTo(f, config, payload)));
     await serially(async () => {
       const gone = (await store.get('gone')) ?? {};
       friends.forEach((f, i) => {

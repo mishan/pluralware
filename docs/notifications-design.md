@@ -126,6 +126,12 @@ The plaintext is small JSON:
 A test message also has `"test": true`, and its own push `Topic`. It's shown beside the last switch and
 not kept as one. Receivers from before it existed show it as the latest until the next switch.
 
+With `"history": false`, the system asks that only its latest switch be kept: **Can see history** on the
+friend's page, off for a new friend, and on for those from before it could be chosen. The receiver
+deletes what it kept before, on a test too, and says why there's no list. It can only ask: a receiver
+from before it keeps everything, and so does one sent to by a watch or relay from before it. With no
+list to check against, an older *correction* delivered a second time shows again until the next switch.
+
 A correction also has an `"id"`, so that a receiver can tell one from an equal one before it (a switch
 fixed to someone, away and back again) and from the same one delivered twice.
 

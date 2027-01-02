@@ -103,10 +103,12 @@ the payload has no member list, only the worded announcement, so history is that
   Received time orders the list, because a correction's `switchedAt` can be older than what came
   before it. A push whose `switchedAt`, text and correction `id` match one already kept
   (a retry, or the relay and an app both sending) isn't added again.
+- A system can ask for no history: then only the latest is kept, and the page says so
+  (docs/notifications-design.md §4.2).
 - `followed/{instance}` shows the latest at the top as on the card, then the list, under a heading
   for each day. Corrections ("Correction: ...") appear as their own entries.
 - `Follow.lastText` and `lastSwitchedAt` stay as the card's source, so drawing Home doesn't read
-  the history. A push whose `switchedAt` is older doesn't update them, so a late delivery can't take
+  the history. A switch no newer than one already told doesn't update them, so a late delivery can't take
   the card back in time, unless it's a correction: deleting the latest switch goes back to an older
   one.
 

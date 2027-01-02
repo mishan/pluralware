@@ -65,6 +65,8 @@ data class SwitchPayload(
      * back again has the same time and text twice. Switches have none, being told once.
      */
     val id: String? = null,
+    /** False asks the receiver to keep only the latest switch. One from before this, or that won't, keeps them all. */
+    val history: Boolean = true,
 ) {
     fun toBytes(): ByteArray = json.encodeToString(serializer(), this).toByteArray()
 

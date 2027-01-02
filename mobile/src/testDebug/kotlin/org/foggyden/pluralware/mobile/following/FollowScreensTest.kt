@@ -76,6 +76,15 @@ class FollowScreensTest {
     }
 
     @Test
+    fun `a system that shares no history says so, and lists nothing`() {
+        followed(live.copy(noHistory = true), listOf(FollowEvent(live.lastText!!, live.lastSwitchedAt!!, now.toEpochMilli())))
+
+        compose.onNodeWithText("They've chosen to share only their latest switch.").assertIsDisplayed()
+        compose.onNodeWithText("Wren is fronting").assertIsDisplayed()
+        compose.onNodeWithText("Today").assertDoesNotExist()
+    }
+
+    @Test
     fun `the follow code can be sent again`() {
         followed(live)
 
