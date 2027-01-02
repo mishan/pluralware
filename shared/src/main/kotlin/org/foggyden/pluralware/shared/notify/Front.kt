@@ -40,6 +40,7 @@ private val COLOR = Regex("[0-9a-fA-F]{6}")
 fun SwitchPayload.shownFront(): Front? = Front(
     named = front.map { fronter ->
         fronter.copy(
+            pronouns = fronter.pronouns?.takeIf(String::isNotBlank),
             color = fronter.color?.takeIf(COLOR::matches),
             avatar = fronter.avatar?.takeIf { it.startsWith(AVATARS) },
             pk = fronter.pk?.takeIf(PK_ID::matches),

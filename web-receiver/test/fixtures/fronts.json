@@ -20,5 +20,12 @@
   {"case": "color red", "payload": {"front": [{"name": "Bea", "color": "red"}]}, "shown": {"named": [{"name": "Bea"}]}},
   {"case": "color #d9962b", "payload": {"front": [{"name": "Bea", "color": "#d9962b"}]}, "shown": {"named": [{"name": "Bea"}]}},
   {"case": "color d9962b;x", "payload": {"front": [{"name": "Bea", "color": "d9962b;x"}]}, "shown": {"named": [{"name": "Bea"}]}},
-  {"case": "color d9962", "payload": {"front": [{"name": "Bea", "color": "d9962"}]}, "shown": {"named": [{"name": "Bea"}]}}
+  {"case": "color d9962", "payload": {"front": [{"name": "Bea", "color": "d9962"}]}, "shown": {"named": [{"name": "Bea"}]}},
+  {"case": "blank pronouns", "payload": {"front": [{"name": "Bea", "pronouns": " "}]}, "shown": {"named": [{"name": "Bea"}]}},
+  {"case": "malformed {\"front\": null}", "payload": {"front": null}, "shown": null},
+  {"case": "malformed {\"front\": \"Bea\"}", "payload": {"front": "Bea"}, "shown": null},
+  {"case": "malformed {\"front\": [{\"pronouns\": \"she/her\"}]}", "payload": {"front": [{"pronouns": "she/her"}]}, "shown": null},
+  {"case": "malformed {\"front\": [null]}", "payload": {"front": [null]}, "shown": null},
+  {"case": "malformed {\"more\": null}", "payload": {"more": null}, "shown": null},
+  {"case": "malformed {\"pk\": 5}", "payload": {"pk": 5}, "shown": null}
 ]

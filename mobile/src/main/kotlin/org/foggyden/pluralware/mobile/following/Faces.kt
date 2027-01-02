@@ -29,10 +29,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -110,7 +112,9 @@ private fun Face(fronter: Fronter, size: Dp) {
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
-        if (!loaded) Text(initial(fronter.name), style = MaterialTheme.typography.titleMedium)
+        // Sized by the circle, not the font setting, which could push it outside.
+        val textSize = with(LocalDensity.current) { (size * 0.45f).toSp() }
+        if (!loaded) Text(initial(fronter.name), fontSize = textSize, lineHeight = textSize, fontWeight = FontWeight.Medium)
         fronter.avatar?.let {
             AsyncImage(
                 // The disk cache isn't encrypted, and would outlive an unfollow.

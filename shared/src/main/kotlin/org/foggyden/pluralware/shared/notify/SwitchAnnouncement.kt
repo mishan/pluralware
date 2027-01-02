@@ -4,6 +4,8 @@ import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.foggyden.pluralware.shared.model.Switch
 import org.foggyden.pluralware.shared.ui.listOfNames
 
@@ -99,7 +101,11 @@ data class SwitchPayload(
             id = UUID.randomUUID().toString(),
         )
 
-        fun fromBytes(bytes: ByteArray): SwitchPayload? =
-            runCatching { json.decodeFromString(serializer(), String(bytes)) }.getOrNull()
+        /** With a front that won't read, still its words. */
+        fun fromBytes(bytes: ByteArray): SwitchPayload? = runCatching {
+            val sent = json.parseToJsonElement(String(bytes)).jsonObject
+            runCatching { json.decodeFromJsonElement(serializer(), sent) }
+                .getOrElse { json.decodeFromJsonElement(serializer(), JsonObject(sent - setOf("front", "more", "pk"))) }
+        }.getOrNull()
     }
 }

@@ -248,7 +248,8 @@ function card(f, link) {
   const front = f.step === 'live' && f.front?.named.length > 0 ? f.front : null;
   if (front && link) {
     el.classList.add('pictured');
-    el.prepend(smallFaces(front));
+    // Last, so the rest stay where they were, and keep the focus.
+    el.append(smallFaces(front));
   } else if (front) at('.headline').replaceWith(frontRows(front));
   const since = Date.parse(f.lastSwitchedAt);
   if (Number.isNaN(since)) at('.since').remove();
@@ -276,7 +277,8 @@ function fill(parent, nodes) {
     const key = node.dataset?.key;
     let old = parent.childNodes[i];
     if (old && old.dataset?.key !== key) {
-      const same = [...parent.childNodes].find((child) => child.dataset?.key === key) ?? node;
+      // Those before it are done: one with no key is never looked for among them.
+      const same = [...parent.childNodes].slice(i).find((child) => child.dataset?.key === key) ?? node;
       const focused = document.activeElement;
       parent.insertBefore(same, old);
       // Moving it takes the focus away.

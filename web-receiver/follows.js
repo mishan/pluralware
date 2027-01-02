@@ -21,7 +21,7 @@ function shownFront(payload) {
   const only = (value, shape) => (typeof value === 'string' && shape.test(value) ? value : undefined);
   const named = (Array.isArray(payload.front) ? payload.front : []).filter((m) => typeof m?.name === 'string').map((m) => ({
     name: m.name,
-    pronouns: only(m.pronouns, /./),
+    pronouns: only(m.pronouns, /\S/),
     color: only(m.color, /^[0-9a-f]{6}$/i),
     avatar: only(m.avatar, /^https:\/\/cdn\.pluralkit\.me\//),
     pk: only(m.pk, PK_ID),
