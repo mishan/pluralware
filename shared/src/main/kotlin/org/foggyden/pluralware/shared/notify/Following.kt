@@ -53,7 +53,7 @@ data class Follow(
     val noHistory: Boolean = false,
     /** ISO-8601; when the system's latest switch happened. */
     val lastSwitchedAt: String? = null,
-    /** ISO-8601; the newest switch they told of, which a correction may have taken the card back from. */
+    /** ISO-8601; see [newest]. */
     val newestAt: String? = null,
 ) {
     /**
@@ -72,17 +72,9 @@ data class Follow(
 
     internal fun shows(event: FollowEvent) = event.text == lastText && event.switchedAt == lastSwitchedAt
 
-    /**
-     * Whether [event] is a switch told late, or again: no newer than one
-     * already told, which may since have been corrected or deleted. A
-     * correction may well be older: deleting the latest switch goes back to
-     * the one before.
-     */
-    internal fun isAhead(event: FollowEvent): Boolean {
-        val told = listOfNotNull(lastSwitchedAt, newestAt).mapNotNull(::instantOrNull).maxOrNull() ?: return false
-        val at = event.switchedAtInstant ?: return false
-        return at <= told && !SwitchAnnouncement.isCorrection(event.text)
-    }
+    /** When the newest of all they've told happened, [events] and any no longer kept. */
+    internal fun newest(events: List<FollowEvent>): Instant? =
+        (events.map { it.switchedAt } + listOfNotNull(lastSwitchedAt, newestAt)).mapNotNull(::instantOrNull).maxOrNull()
 }
 
 /** One thing a followed system told us: the worded announcement, since that's all a push has. */
@@ -152,18 +144,22 @@ class EncryptedFollowingStore(private val prefs: SharedPreferences) : FollowingS
                 val before = readHistory(instance)
                 // A retry, or the relay and an app both sending: told already, and maybe overtaken since.
                 val new = event?.takeIf { before.none(it::repeats) }
-                val latest = new?.takeIf { !follow.isAhead(it) }
+                // A switch no newer than one already told was held up, or that one has since been corrected
+                // or deleted. A correction may well be older: deleting the latest goes back to the one before.
+                val latest = new?.takeIf {
+                    val newest = follow.newest(before)
+                    SwitchAnnouncement.isCorrection(it.text) || newest == null || it.switchedAtInstant?.isAfter(newest) != false
+                }
                 news = event == null || latest != null
+                val all = listOfNotNull(new) + before
                 val next = follow.copy(
                     reached = follow.reached || event == null,
                     // One told late may be from before they changed it.
                     noHistory = if (news) !history else follow.noHistory,
                     lastText = latest?.text ?: follow.lastText,
                     lastSwitchedAt = latest?.switchedAt ?: follow.lastSwitchedAt,
-                    newestAt = latest?.switchedAt?.takeUnless { SwitchAnnouncement.isCorrection(latest.text) }
-                        ?: follow.newestAt ?: follow.lastSwitchedAt,
+                    newestAt = follow.newest(all)?.toString(),
                 )
-                val all = listOfNotNull(new) + before
                 // The latest stays, to know it by if it's told again.
                 val kept = if (!next.noHistory) all.take(MAX_HISTORY) else all.filter(next::shows).take(1)
                 putString(historyKey(instance), json.encodeToString(historySerializer, kept))
