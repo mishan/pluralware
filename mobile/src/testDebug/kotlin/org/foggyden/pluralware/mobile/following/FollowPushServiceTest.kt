@@ -9,6 +9,8 @@ import kotlinx.coroutines.runBlocking
 import org.foggyden.pluralware.shared.notify.EncryptedFollowingStore
 import org.foggyden.pluralware.shared.notify.Follow
 import org.foggyden.pluralware.shared.notify.FollowingStore
+import org.foggyden.pluralware.shared.notify.Front
+import org.foggyden.pluralware.shared.notify.Fronter
 import org.foggyden.pluralware.shared.notify.SwitchPayload
 import org.foggyden.pluralware.shared.preview.PreviewData
 import org.junit.Assert.assertEquals
@@ -71,6 +73,15 @@ class FollowPushServiceTest {
         assertEquals(setOf("Alex is fronting", SwitchPayload.TEST_TEXT), shown().toSet())
         assertEquals(told.copy(reached = true), service.store.follows.value.single())
         assertEquals(listOf("Alex is fronting"), history())
+    }
+
+    @Test
+    fun `who a switch names is kept, without an avatar on someone's own server`() {
+        val sent = Fronter("Alex", pronouns = "he/him", avatar = "https://example.com/who-looked.png")
+        val payload = SwitchPayload("The Orchard", "Alex is fronting", "2026-01-15T10:00:00Z", front = listOf(sent))
+        service.onMessage(PushMessage(payload.toBytes(), true), "a")
+
+        assertEquals(Front(listOf(sent.copy(avatar = null))), service.store.follows.value.single().front)
     }
 
     @Test

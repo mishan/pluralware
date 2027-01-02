@@ -111,6 +111,8 @@ the payload has no member list, only the worded announcement, so history is that
   the history. A switch no newer than one already told doesn't update them, so a late delivery can't take
   the card back in time, unless it's a correction: deleting the latest switch goes back to an older
   one.
+- A system can share more than words: pictures, pronouns, colors and links to PluralKit, for its latest
+  switch only (docs/notifications-design.md §17).
 
 ## 4. Settings, in sections
 

@@ -4,12 +4,30 @@
 'use strict';
 
 const MAX_HISTORY = 100;
+const PK_ID = /^[a-z]{5,6}$/;
 
 /** What a followed system has told us, newest first. Follows from before history was kept have only the latest. */
 function historyOf(follow) {
   if (follow.history) return follow.history;
   if (!follow.lastText) return [];
   return [{ text: follow.lastText, switchedAt: follow.lastSwitchedAt, receivedAt: Date.parse(follow.lastSwitchedAt) || 0 }];
+}
+
+/**
+ * Who a payload's text names, without anything that isn't what it should be; undefined if that's nothing.
+ * An avatar on any other server could tell whoever runs it when a follower looks, and where from.
+ */
+function shownFront(payload) {
+  const only = (value, shape) => (typeof value === 'string' && shape.test(value) ? value : undefined);
+  const named = (Array.isArray(payload.front) ? payload.front : []).filter((m) => typeof m?.name === 'string').map((m) => ({
+    name: m.name,
+    pronouns: only(m.pronouns, /./),
+    color: only(m.color, /^[0-9a-f]{6}$/i),
+    avatar: only(m.avatar, /^https:\/\/cdn\.pluralkit\.me\//),
+    pk: only(m.pk, PK_ID),
+  }));
+  const pk = only(payload.pk, PK_ID);
+  return named.length > 0 || pk ? { named, more: named.length > 0 && payload.more === true, pk } : undefined;
 }
 
 /** When the newest of all they've told happened, `history` and any no longer kept. */
@@ -46,7 +64,7 @@ function receive(follow, payload, receivedAt) {
   const late = Date.parse(event.switchedAt) <= newest(follow, kept) && !event.text.startsWith('Correction: ');
   // One told late may be from before they changed what may be kept.
   if (late) return { follow: keep(reached, [event, ...kept], follow.noHistory ?? false), news: false };
-  const next = { ...reached, lastText: event.text, lastSwitchedAt: event.switchedAt };
+  const next = { ...reached, lastText: event.text, lastSwitchedAt: event.switchedAt, front: shownFront(payload) };
   return { follow: keep(next, [event, ...kept], payload.history === false), news: true };
 }
 
@@ -85,5 +103,5 @@ function sameDay(a, b) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { MAX_HISTORY, historyOf, receive, stepOf, ago, byDay, sameDay };
+  module.exports = { MAX_HISTORY, historyOf, shownFront, receive, stepOf, ago, byDay, sameDay };
 }

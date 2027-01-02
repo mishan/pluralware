@@ -10,7 +10,9 @@ import org.foggyden.pluralware.shared.model.Member
  * A member's PluralKit color (6-digit hex, no `#`), or null when they have
  * none or it doesn't parse.
  */
-internal fun Member.parsedColor(): Color? {
+internal fun Member.parsedColor(): Color? = parseColor(color)
+
+internal fun parseColor(color: String?): Color? {
     val hex = color?.removePrefix("#")
     if (hex == null || hex.length != 6) return null
     return hex.toLongOrNull(16)?.let { Color(0xFF000000 or it) }

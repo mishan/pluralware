@@ -1,6 +1,8 @@
 package org.foggyden.pluralware.mobile.following
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -19,6 +22,8 @@ import org.foggyden.pluralware.mobile.ui.LocalClock
 import org.foggyden.pluralware.mobile.ui.theme.PluralWareTheme
 import org.foggyden.pluralware.shared.notify.Follow
 import org.foggyden.pluralware.shared.notify.FollowEvent
+import org.foggyden.pluralware.shared.notify.Front
+import org.foggyden.pluralware.shared.notify.Fronter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,7 +39,10 @@ class FollowScreensTest {
     private val now = Instant.parse("2026-01-15T12:00:00Z")
 
     private fun followed(follow: Follow, history: List<FollowEvent> = emptyList()) = compose.setContent {
-        CompositionLocalProvider(LocalClock provides Clock.fixed(now, ZoneOffset.UTC)) {
+        CompositionLocalProvider(
+            LocalClock provides Clock.fixed(now, ZoneOffset.UTC),
+            LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { events += uri } },
+        ) {
             PluralWareTheme {
                 FollowedContent(
                     follow, history,
@@ -73,6 +81,34 @@ class FollowScreensTest {
         assertEquals("in this order", tops.sorted(), tops)
         compose.onNodeWithText("Jan 14, 2026", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Last update 3h ago").assertIsDisplayed()
+    }
+
+    private val front = Front(
+        listOf(Fronter("Wren", pronouns = "they/them", color = "3f8f73", pk = "abcde"), Fronter("Ash")), more = true, pk = "exmpl",
+    )
+
+    @Test
+    fun `who's fronting is on rows, with links only for those who have one`() {
+        followed(live.copy(front = front))
+
+        for (text in listOf("Wren", "they/them", "Ash", "Someone else")) compose.onNodeWithText(text).assertIsDisplayed()
+        compose.onNodeWithText("Wren is fronting").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Ash in PluralKit").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Wren in PluralKit").performClick()
+        compose.onNodeWithContentDescription("View system in PluralKit").performClick()
+        assertEquals(
+            listOf("https://dash.pluralkit.me/profile/m/abcde", "https://dash.pluralkit.me/profile/s/exmpl"),
+            events,
+        )
+    }
+
+    @Test
+    fun `a follow that isn't working shows no one as fronting`() {
+        followed(live.copy(front = front, stopped = true))
+
+        compose.onNodeWithText("Stopped receiving").assertIsDisplayed()
+        compose.onNodeWithText("Wren").assertDoesNotExist()
+        compose.onNodeWithContentDescription("View system in PluralKit").assertDoesNotExist()
     }
 
     @Test

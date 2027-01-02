@@ -69,6 +69,7 @@ import org.foggyden.pluralware.mobile.following.FollowNotifications
 import org.foggyden.pluralware.mobile.following.FollowStatus
 import org.foggyden.pluralware.mobile.following.FollowStep
 import org.foggyden.pluralware.mobile.following.FollowingViewModel
+import org.foggyden.pluralware.mobile.following.SmallFaces
 import org.foggyden.pluralware.mobile.following.step
 import org.foggyden.pluralware.mobile.ui.ConnectPrompt
 import org.foggyden.pluralware.mobile.ui.LocalClock
@@ -414,9 +415,14 @@ private fun NotificationsOffCard(onTurnOn: () -> Unit) {
 @Composable
 private fun FollowCard(follow: Follow, actions: HomeActions) {
     OutlinedHomeCard(onClick = { actions.openFollow(follow) }, needsYou = follow.step == FollowStep.SendCode) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Secondary(follow.system)
-            FollowStatus(follow, onSendCode = { actions.sendCode(follow) }, onRetry = { actions.retryFollow(follow) })
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            follow.front?.takeIf { follow.step == FollowStep.Live && it.named.isNotEmpty() }?.let {
+                SmallFaces(it, modifier = Modifier.padding(end = 12.dp))
+            }
+            Column {
+                Secondary(follow.system)
+                FollowStatus(follow, onSendCode = { actions.sendCode(follow) }, onRetry = { actions.retryFollow(follow) })
+            }
         }
     }
 }

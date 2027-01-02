@@ -29,7 +29,8 @@ sends nothing to its developer.
   them, Private ones included.
 - **Following friends** uses UnifiedPush and the distributor app you choose (such as ntfy). What each
   system tells you, its latest 100 switches, is kept encrypted on your phone until you unfollow it. If the system doesn't share its history,
-  only the latest switch is kept.
+  only the latest switch is kept. If a system shares pictures, your phone loads them from PluralKit's server, which
+  sees its internet address. They aren't kept.
 
 Nothing is backed up or transferred to a new device: the encryption key never leaves the device.
 Disconnecting in the app's settings deletes your token and sharing settings from the phone. The

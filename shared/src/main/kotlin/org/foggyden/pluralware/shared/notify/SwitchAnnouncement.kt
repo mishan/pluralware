@@ -67,6 +67,11 @@ data class SwitchPayload(
     val id: String? = null,
     /** False asks the receiver to keep only the latest switch. One from before this, or that won't, keeps them all. */
     val history: Boolean = true,
+    /** Who [text] names, with what this friend may see of them. [shownFront] is what to show. */
+    val front: List<Fronter> = emptyList(),
+    val more: Boolean = false,
+    /** The system's short PluralKit ID. */
+    val pk: String? = null,
 ) {
     fun toBytes(): ByteArray = json.encodeToString(serializer(), this).toByteArray()
 

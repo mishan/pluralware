@@ -84,8 +84,9 @@ internal fun FollowedContent(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) { FollowStatus(follow, onSendCode, onRetry) }
+                    Column(modifier = Modifier.padding(16.dp)) { FollowStatus(follow, onSendCode, onRetry, rows = true) }
                 }
+                follow.front?.profile?.takeIf { follow.step == FollowStep.Live }?.let { ProfileLink(it, "View system in PluralKit") }
                 Row {
                     if (follow.step == FollowStep.Live) {
                         TextButton(onClick = onSendCode) { Text("Resend follow code") }

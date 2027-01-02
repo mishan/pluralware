@@ -55,6 +55,8 @@ data class Follow(
     val lastSwitchedAt: String? = null,
     /** ISO-8601; see [newest]. */
     val newestAt: String? = null,
+    /** Who [lastText] names, if they share more than words. */
+    val front: Front? = null,
 ) {
     /**
      * With the [code] a registration gave us. A different one from before means
@@ -114,9 +116,9 @@ interface FollowingStore {
      * Keeps [event] in the system's history, and shows it as its latest unless
      * something newer is. Whether it's now the latest, and so worth telling.
      * Null for a test, which isn't a switch. Without [history], only the
-     * latest is kept, and any before it are deleted.
+     * latest is kept, and any before it are deleted. [front] is who [event] names.
      */
-    suspend fun received(instance: String, event: FollowEvent?, history: Boolean = true): Boolean
+    suspend fun received(instance: String, event: FollowEvent?, history: Boolean = true, front: Front? = null): Boolean
 
     /** Forgets the follow and its history. */
     suspend fun remove(instance: String)
@@ -137,7 +139,7 @@ class EncryptedFollowingStore(private val prefs: SharedPreferences) : FollowingS
 
     override suspend fun update(instance: String, transform: (Follow) -> Follow) = write { it.updating(instance, transform) }
 
-    override suspend fun received(instance: String, event: FollowEvent?, history: Boolean): Boolean {
+    override suspend fun received(instance: String, event: FollowEvent?, history: Boolean, front: Front?): Boolean {
         var news = false
         write { list ->
             list.updating(instance) { follow ->
@@ -159,6 +161,7 @@ class EncryptedFollowingStore(private val prefs: SharedPreferences) : FollowingS
                     lastText = latest?.text ?: follow.lastText,
                     lastSwitchedAt = latest?.switchedAt ?: follow.lastSwitchedAt,
                     newestAt = follow.newest(all)?.toString(),
+                    front = if (latest != null) front else follow.front,
                 )
                 // The latest stays, to know it by if it's told again.
                 val kept = if (!next.noHistory) all.take(MAX_HISTORY) else all.filter(next::shows).take(1)

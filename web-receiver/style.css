@@ -78,3 +78,21 @@ button[aria-busy="true"] { opacity: 0.5; cursor: default; }
 .day { margin: 1.25rem 0 0.25rem; color: var(--accent); font-size: 0.95rem; }
 .event { margin: 0.6rem 0; }
 .event span { display: block; }
+/* Faces beside the words. */
+.card.pictured { display: grid; grid-template-columns: auto 1fr; column-gap: 0.9rem; align-items: center; }
+.pictured > * { grid-column: 2; }
+.faces { grid-column: 1; grid-row: 1 / 4; display: flex; }
+.faces .face + .face { margin-left: -0.5rem; }
+.face {
+  position: relative; flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; overflow: hidden;
+  border: 2px solid var(--member, var(--line)); border-radius: 50%; font-weight: 700;
+  background: linear-gradient(color-mix(in srgb, var(--member, var(--line)) 28%, transparent) 0 0) var(--card);
+}
+.face img { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); border-radius: 50%; object-fit: cover; background: var(--card); }
+.face.nobody::before { content: "?"; color: var(--soft); }
+.front { list-style: none; margin: 0 0 0.5rem; padding: 0; }
+.front li { display: flex; align-items: center; gap: 0.9rem; margin: 0.5rem 0; }
+.front .face { width: 2.9rem; height: 2.9rem; font-size: 1.15rem; }
+.front strong, .front .soft { display: block; line-height: 1.3; }
+.profile { padding: 0.6rem 0; font-weight: 600; text-decoration: none; }
+.front .profile { margin-left: auto; }
