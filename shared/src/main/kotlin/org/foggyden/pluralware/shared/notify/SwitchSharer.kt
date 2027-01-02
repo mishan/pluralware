@@ -54,7 +54,7 @@ class SwitchSharer(
             when (friend) {
                 is Friend.Private -> {
                     val vapid = config.vapid ?: return SendOutcome.Failed("no VAPID key")
-                    withOneRetry { webPush.send(friend, vapid, payload) }
+                    withOneRetry { webPush.send(friend, vapid, payload.copy(history = friend.history)) }
                 }
                 is Friend.Simple -> {
                     val server = config.ntfy ?: return SendOutcome.Failed("no ntfy server")

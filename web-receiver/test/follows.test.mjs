@@ -45,6 +45,55 @@ test('a test only shows that the code got there', () => {
   assert.deepEqual([follow.reached, follow.lastText, texts(follow)], [true, undefined, []]);
 });
 
+test('with no history shared only what the card shows is kept, and the card is the same', () => {
+  const pushes = [
+    says('Test from PluralWare.', 11, { test: true }),
+    says('Bea is fronting', 12),
+    says('Cam is fronting', 11),
+    says('Bea is fronting', 12),
+    says('Correction: Dee is fronting', 12, { id: 'a' }),
+    says('Bea is fronting', 12),
+    // That switch was deleted, then sent again.
+    says('Correction: Eli is fronting', 9, { id: 'b' }),
+    says('Gus is fronting', 12),
+    // A correction to a later time and back, around one held up between them.
+    says('Correction: Hal is fronting', 13, { id: 'c' }),
+    says('Correction: Ira is fronting', 9, { id: 'd' }),
+    says('Jo is fronting', 13),
+    says('Switched out', 14),
+  ];
+  let { follow: on } = told(says('Alex is fronting', 10));
+  let off = on;
+  for (const push of pushes) {
+    const a = f.receive(on, push, 0);
+    const b = f.receive(off, { ...push, history: false }, 0);
+    [on, off] = [a.follow, b.follow];
+    assert.equal(b.news, a.news, push.text);
+    assert.equal(off.lastText, on.lastText, push.text);
+    assert.deepEqual(texts(off), [off.lastText]);
+    assert.equal(off.noHistory, true);
+  }
+  const again = f.receive(off, says('Fay is fronting', 15), 0).follow;
+  assert.deepEqual([again.noHistory, texts(again)], [false, ['Fay is fronting', 'Switched out']]);
+});
+
+test('a switch kept before this was known stays told once history is not shared', () => {
+  const { follow } = told(says('Bea is fronting', 12), says('Correction: Alex is fronting', 10));
+  delete follow.newestAt;
+  const off = f.receive(follow, says('Test', 13, { test: true, history: false }), 0).follow;
+  const again = f.receive(off, says('Bea is fronting', 12, { history: false }), 0);
+  assert.deepEqual([again.news, texts(again.follow)], [false, ['Correction: Alex is fronting']]);
+});
+
+test('a switch told late does not change whether history is kept', () => {
+  for (const history of [true, false]) {
+    const { follow } = told(
+      says('Alex is fronting', 10, { history: !history }), says('Test', 11, { test: true, history }),
+      says('Bea is fronting', 9, { history: !history }), says('Alex is fronting', 10, { history: !history }));
+    assert.equal(follow.noHistory, !history);
+  }
+});
+
 test('history stops growing, dropping the oldest', () => {
   const { follow } = told(...Array.from({ length: f.MAX_HISTORY + 1 }, (_, i) => says(`${i}`, i)));
   assert.equal(texts(follow).length, f.MAX_HISTORY);

@@ -26,7 +26,7 @@ class RelayTest {
         title = "Sample",
         sharedMemberUuids = setOf(alex.uuid),
         friends = listOf(
-            Friend.Private("p1", "Sam", FollowCode("Sam", "https://push.example/sam", "PUB", "AUTH")),
+            Friend.Private("p1", "Sam", FollowCode("Sam", "https://push.example/sam", "PUB", "AUTH"), history = false),
             Friend.Simple("s1", "Kit", "pw_kit"),
             Friend.Discord("d1", "Server", "123456789012345678", "tok"),
         ),
@@ -136,6 +136,6 @@ class RelayTest {
     }
 
     companion object {
-        const val INTEROP_JSON = """{"enabled":true,"webhookPath":"hook_abcdefghijklmnop","signingToken":"pk-signing-token","title":"Sample","names":{"uuid-alex":"Alex"},"friends":[{"type":"private","id":"p1","label":"Sam","followCode":{"name":"Sam","endpoint":"https://push.example/sam","p256dh":"PUB","auth":"AUTH"}},{"type":"simple","id":"s1","label":"Kit","topic":"pw_kit"},{"type":"discord","id":"d1","label":"Server","webhookId":"123456789012345678","webhookToken":"tok"}],"vapid":{"publicKey":"VPUB","privateKey":"VPRIV"},"ntfy":{"baseUrl":"https://ntfy.example.org","accessToken":"tk_x"}}"""
+        const val INTEROP_JSON = """{"enabled":true,"webhookPath":"hook_abcdefghijklmnop","signingToken":"pk-signing-token","title":"Sample","names":{"uuid-alex":"Alex"},"friends":[{"type":"private","id":"p1","label":"Sam","followCode":{"name":"Sam","endpoint":"https://push.example/sam","p256dh":"PUB","auth":"AUTH"},"history":false},{"type":"simple","id":"s1","label":"Kit","topic":"pw_kit"},{"type":"discord","id":"d1","label":"Server","webhookId":"123456789012345678","webhookToken":"tok"}],"vapid":{"publicKey":"VPUB","privateKey":"VPRIV"},"ntfy":{"baseUrl":"https://ntfy.example.org","accessToken":"tk_x"}}"""
     }
 }

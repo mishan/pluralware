@@ -14,7 +14,10 @@ sends nothing to its developer.
 - **Friend notifications**, if you share switches, name only the members you choose; anyone else
   in front shows as "someone". Sharing tells friends who's fronting even if your front is private
   in PluralKit. Only the friends you add hear anything. The phone and the watch each keep, encrypted,
-  the last message they sent each friend, until you remove them or disconnect.
+  the last message they sent each friend, until you remove them or disconnect. **Can see
+  history**, for friends with private notifications, says whether their app may list your past switches.
+  It's off for friends you add from now on, and on for those you already had. Off, it asks their app to
+  keep only the latest; it can't stop them keeping a list of their own.
   - Private notifications are end-to-end encrypted. The push service that delivers them can't
     read them.
   - Simple (ntfy) notifications can be read by whoever runs the ntfy server.
@@ -25,7 +28,8 @@ sends nothing to its developer.
   on a server you control, and it writes the notifications it sends, so whoever runs it can read
   them, Private ones included.
 - **Following friends** uses UnifiedPush and the distributor app you choose (such as ntfy). What each
-  system tells you, its latest 100 switches, is kept encrypted on your phone until you unfollow it.
+  system tells you, its latest 100 switches, is kept encrypted on your phone until you unfollow it. If the system doesn't share its history,
+  only the latest switch is kept.
 
 Nothing is backed up or transferred to a new device: the encryption key never leaves the device.
 Disconnecting in the app's settings deletes your token and sharing settings from the phone. The

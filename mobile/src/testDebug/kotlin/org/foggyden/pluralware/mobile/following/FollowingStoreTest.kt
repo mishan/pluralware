@@ -78,7 +78,9 @@ class FollowingStoreTest {
             event("Cam is fronting", 11, 3) to "Bea is fronting",
             // The latest switch was deleted, so the front went back to one before it.
             event("Correction: Alex is fronting", 10, 4) to "Correction: Alex is fronting",
-            event("Dani is fronting", 11, 5) to "Dani is fronting",
+            // From before the deleted one, so this was late too: a new switch is newer than both.
+            event("Dani is fronting", 11, 5) to "Correction: Alex is fronting",
+            event("Eli is fronting", 13, 6) to "Eli is fronting",
         )
         following("a")
         for ((event, latest) in cases) {
@@ -86,6 +88,69 @@ class FollowingStoreTest {
             assertEquals("after ${event.text}", latest, store.follows.value.single().lastText)
         }
         assertEquals("late ones are still kept", cases.size, texts("a").size)
+    }
+
+    @Test
+    fun `with no history shared only what the card shows is kept, and the card is the same`() = runBlocking {
+        following("on", "off")
+        // Asked for after some were kept.
+        for (id in listOf("on", "off")) store.received(id, event("Alex is fronting", 10, 1))
+        val told = listOf(
+            null,
+            event("Bea is fronting", 12, 2),
+            event("Cam is fronting", 11, 3),
+            event("Bea is fronting", 12, 4),
+            event("Correction: Dee is fronting", 12, 5),
+            // The switch from before it was corrected, sent again.
+            event("Bea is fronting", 12, 6),
+            // That switch was deleted, then sent again.
+            event("Correction: Eli is fronting", 9, 7),
+            event("Gus is fronting", 12, 7),
+            // A correction to a later time and back, around one held up between them.
+            event("Correction: Hal is fronting", 13, 8),
+            event("Correction: Ira is fronting", 9, 8),
+            event("Gus is fronting", 12, 8),
+            event("Jo is fronting", 13, 8),
+            event("Switched out", 14, 8),
+        )
+        for (new in told) {
+            assertEquals("news: $new", store.received("on", new), store.received("off", new, history = false))
+            val (on, off) = store.follows.value
+            assertEquals("after $new", on.lastText, off.lastText)
+            assertEquals("after $new", listOf(off.lastText), texts("off"))
+            assertEquals(true, off.noHistory)
+        }
+        assertEquals("Switched out", texts("off").single())
+
+        store.received("off", event("Fay is fronting", 15, 9))
+        assertEquals("shared again", listOf("Fay is fronting", "Switched out"), texts("off"))
+        assertEquals(false, store.follows.value.last().noHistory)
+    }
+
+    @Test
+    fun `a switch kept before this was known stays told once history isn't shared`() = runBlocking {
+        following("a")
+        store.received("a", event("Bea is fronting", 12, 1))
+        store.received("a", event("Correction: Alex is fronting", 10, 2))
+        store.update("a") { it.copy(newestAt = null) }
+
+        store.received("a", null, history = false)
+        assertEquals(false, store.received("a", event("Bea is fronting", 12, 3), history = false))
+
+        assertEquals(listOf("Correction: Alex is fronting"), texts("a"))
+    }
+
+    @Test
+    fun `a switch told late doesn't change whether history is kept`() = runBlocking {
+        for (history in listOf(true, false)) {
+            val id = "$history"
+            following(id)
+            store.received(id, event("Alex is fronting", 10, 1), !history)
+            store.received(id, null, history)
+            store.received(id, event("Bea is fronting", 9, 2), !history)
+            store.received(id, event("Alex is fronting", 10, 3), !history)
+            assertEquals(!history, store.follows.value.first { it.instance == id }.noHistory)
+        }
     }
 
     @Test

@@ -74,6 +74,19 @@ class FollowPushServiceTest {
     }
 
     @Test
+    fun `a switch or a test that says to keep no history deletes what was kept`() {
+        fun deliver(payload: SwitchPayload) = service.onMessage(PushMessage(payload.copy(history = false).toBytes(), true), "a")
+        push("Alex is fronting", 10)
+        push("Bea is fronting", 11)
+
+        deliver(SwitchPayload.testMessage("The Orchard", Instant.EPOCH))
+        assertEquals(listOf("Bea is fronting"), history())
+
+        deliver(SwitchPayload("The Orchard", "Cam is fronting", "2026-01-15T12:00:00Z"))
+        assertEquals(listOf("Cam is fronting"), history())
+    }
+
+    @Test
     fun `a test before any switch shows they have the code, until the push app drops it`() {
         assertEquals(FollowStep.SendCode, service.store.follows.value.single().step)
 

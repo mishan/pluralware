@@ -5,6 +5,7 @@ import { createRelay, sameSecret, MAX_SWITCH_AGE_MS } from '../src/relay.js';
 import { b64urlEncode } from '../src/webpush.js';
 import { announce } from '../src/announce.js';
 import { discordPayload } from '../src/discord.js';
+import { decrypt } from './receiver.mjs';
 
 const ADMIN = 'admin-secret-0123456789';
 const NOW = Date.parse('2026-09-27T14:02:30Z');
@@ -19,8 +20,9 @@ function memoryStore() {
   };
 }
 
-async function receiverKeys() {
+async function receiverKeys(keep = () => {}) {
   const pair = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  keep((await subtle.exportKey('jwk', pair.privateKey)).d);
   return {
     p256dh: b64urlEncode(new Uint8Array(await subtle.exportKey('raw', pair.publicKey))),
     auth: b64urlEncode(globalThis.crypto.getRandomValues(new Uint8Array(16))),
@@ -123,6 +125,25 @@ test('a new switch goes to every friend, each their own way', async () => {
   await (await handle(event(switchEvent(['uuid-alex'])))).background;
   assert.ok(!sent.some((s) => s.url === 'https://push.example/gone'));
   assert.equal(sent.length, 2);
+});
+
+test('a friend who may not see history is sent a switch that says to keep none', async () => {
+  const friends = [];
+  for (const [id, more] of [['off', { history: false }], ['on', {}]]) {
+    let secret;
+    const keys = await receiverKeys((d) => { secret = d; });
+    friends.push({ secret, friend: { type: 'private', id, label: id, followCode: { name: id, endpoint: `https://push.example/${id}`, ...keys }, ...more } });
+  }
+  const { handle, sent } = await setup({ extraFriends: friends.map((f) => f.friend) });
+  await (await handle(event(switchEvent(['uuid-alex'])))).background;
+
+  const base = { system: 'Sample', text: 'Alex is fronting', switchedAt: '2026-09-27T14:02:00Z', v: 1 };
+  for (const [i, expected] of [{ ...base, history: false }, base].entries()) {
+    const { secret, friend: { followCode } } = friends[i];
+    const push = sent.find((s) => s.url === followCode.endpoint);
+    const text = new TextDecoder().decode(await decrypt(push.init.body, followCode.p256dh, secret, followCode.auth));
+    assert.deepEqual(JSON.parse(text), expected);
+  }
 });
 
 test('old or future switches are not news', async () => {

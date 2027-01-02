@@ -55,8 +55,7 @@ open class FollowPushService : PushService() {
         if (store.follows.value.none { it.instance == instance }) return@runBlocking
         // A test isn't a switch: it's shown, not kept.
         val event = payload.followEvent(System.currentTimeMillis())
-        if (event == null) store.update(instance) { it.copy(reached = true) }
-        if (event == null || store.received(instance, event)) FollowNotifications.show(applicationContext, instance, payload)
+        if (store.received(instance, event, payload.history)) FollowNotifications.show(applicationContext, instance, payload)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) = runBlocking(Dispatchers.IO) {

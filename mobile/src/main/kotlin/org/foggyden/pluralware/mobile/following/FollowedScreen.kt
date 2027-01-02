@@ -72,7 +72,7 @@ internal fun FollowedContent(
     var confirmingUnfollow by rememberSaveable { mutableStateOf(false) }
     val clock = LocalClock.current
     val today = LocalDate.now(clock)
-    val days = history.groupBy { Instant.ofEpochMilli(it.receivedAt).atZone(clock.zone).toLocalDate() }
+    val days = history.takeUnless { follow.noHistory }.orEmpty().groupBy { Instant.ofEpochMilli(it.receivedAt).atZone(clock.zone).toLocalDate() }
     Scaffold(topBar = { BackTopBar(follow.system, onBack = onBack) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -93,10 +93,14 @@ internal fun FollowedContent(
                     TextButton(onClick = { confirmingUnfollow = true }) { Text("Unfollow") }
                 }
             }
-            if (history.isEmpty()) {
+            if (days.isEmpty()) {
                 item {
                     Text(
-                        "Their switches will be listed here as they arrive.",
+                        if (follow.noHistory) {
+                            "They've chosen to share only their latest switch."
+                        } else {
+                            "Their switches will be listed here as they arrive."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -118,6 +118,9 @@ notifications.
 3. They send you back a **follow code**. Under **Friends**, tap
    **Enter a follow code** and paste it.
 
+They see your latest switch. To let their app list past ones too, open their page
+under **Friends** and turn on **Can see history**.
+
 **Simple (ntfy)**, for friends who already use the
 [ntfy](https://ntfy.sh) app. You pick **The ntfy app**, enter an ntfy server and send your friend
 the topic to subscribe to. Whoever runs that ntfy server can read the

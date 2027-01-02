@@ -24,6 +24,7 @@ import org.foggyden.pluralware.shared.notify.RelayClient
 import org.foggyden.pluralware.shared.notify.RelaySettings
 import org.foggyden.pluralware.shared.notify.SendOutcome
 import org.foggyden.pluralware.shared.notify.SharingConfig
+import org.foggyden.pluralware.shared.notify.VapidKeys
 import org.foggyden.pluralware.shared.repository.InMemoryTokenStore
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -349,6 +350,23 @@ class SharingViewModelTest {
         assertEquals(2, friends.size)
         eventually("the marks to go") { vm.gone.value.isEmpty() }
         assertEquals(emptyMap<String, String>(), vm.failures.value)
+    }
+
+    @Test
+    fun `a new friend can't see history until it's turned on, and a new code keeps the choice`() {
+        withFollower()
+        runBlocking { store.set(store.configFlow.value.copy(vapid = VapidKeys("pub", "priv"))) }
+        val vm = viewModel()
+        fun history() = store.configFlow.value.friends.filterIsInstance<Friend.Private>().associate { it.label to it.history }
+
+        assertTrue(vm.addFollowCode(newCode.encode(), "Bea"))
+        assertEquals(mapOf("Alex" to true, "Bea" to false), history())
+
+        val bea = store.configFlow.value.friends.last().id
+        vm.setHistory(bea, true)
+        vm.setHistory("p1", false)
+        assertTrue(vm.replaceFollowCode("p1", newCode.encode()))
+        assertEquals(mapOf("Alex" to false, "Bea" to true), history())
     }
 
     @Test
