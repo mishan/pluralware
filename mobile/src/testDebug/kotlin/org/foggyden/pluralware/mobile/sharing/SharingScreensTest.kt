@@ -31,6 +31,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import org.foggyden.pluralware.mobile.ui.LocalClock
 import org.foggyden.pluralware.mobile.ui.components.TextForm
+import org.foggyden.pluralware.mobile.ui.components.SEARCH_FROM
 import org.foggyden.pluralware.mobile.ui.theme.PluralWareTheme
 import org.foggyden.pluralware.shared.notify.FollowCode
 import org.foggyden.pluralware.shared.notify.Friend
@@ -86,6 +87,26 @@ class SharingScreensTest {
         row.assertIsOn()
         compose.onNodeWithText(member.displayLabel).performClick()
         row.assertIsOff()
+    }
+
+    @Test
+    fun `a list grown too short to search shows everyone in it`() {
+        val many = List(SEARCH_FROM + 1) { PreviewData.members[0].copy(uuid = "u$it", name = "Member $it", displayName = null) }
+        var members by mutableStateOf(many)
+        compose.setContent {
+            PluralWareTheme {
+                NamedContent(
+                    loading = false, loadError = null, members = members, shared = emptySet(),
+                    onBack = {}, onToggle = {}, onRetry = {},
+                )
+            }
+        }
+        type("Search members", "Member 0")
+        absent("Member 1")
+
+        members = many.take(2)
+
+        shown("Member 1")
     }
 
     // Friends
@@ -419,7 +440,7 @@ class SharingScreensTest {
             if (case.first == "Webhook link") tap("A Discord channel")
             type(case.first, "s3cret")
             if (case.first == "Their follow code") type("Name (optional)", "Kit")
-            val state = saved.performSave().values.flatten().joinToString { (it as? State<*>)?.value.toString() }
+            val state = saved.performSave().values.flatten().joinToString { ((it as? State<*>)?.value ?: it).toString() }
 
             assertEquals(case.first, false, "s3cret" in state)
             if (case.first == "Their follow code") assertEquals("the rest is kept", true, "Kit" in state)

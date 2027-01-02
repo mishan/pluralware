@@ -71,6 +71,21 @@ class PickerViewModelTest {
     }
 
     @Test
+    fun `a switch to a member deleted before it's sent goes back to the picker`() = runTest {
+        val vm = viewModel()
+        val chosen = vm.pickSomeoneElse()
+        vm.submitSelection(undoMillis = 5_000)
+        assertTrue(vm.state.value.canUndo)
+        coEvery { client.getOwnMembers() } returns PreviewData.members.filter { it.uuid != chosen }
+
+        repository.forgetMembers()
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.canUndo)
+        coVerify(exactly = 0) { client.registerSwitch(any()) }
+    }
+
+    @Test
     fun `a fronter the member list no longer has isn't selected when the picker opens`() = runTest {
         val gone = PreviewData.currentSwitch.members.first()
         coEvery { client.getOwnMembers() } returns PreviewData.members - gone

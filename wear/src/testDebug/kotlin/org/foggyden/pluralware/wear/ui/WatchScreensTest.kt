@@ -502,6 +502,39 @@ class WatchScreensTest {
     }
 
     @Test
+    fun `asked for during a switch that's then left, the picker still opens the next time`() {
+        appFromTile()
+        answer = CompletableDeferred()
+        pickTwo()
+        pass(5_000)
+        asked = true
+        pass(500)
+        compose.onNodeWithText("Saving…").assertIsDisplayed()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        pass(1_000)
+        compose.onNodeWithText("Who's fronting?").assertDoesNotExist()
+        answer!!.complete(Unit)
+        pass(3_000)
+
+        asked = true
+        pass(1_000)
+
+        compose.onNodeWithText("Who's fronting?").assertExists()
+    }
+
+    @Test
+    fun `a switch PluralKit was too busy for says so, and who it was to`() {
+        picker()
+        pickTwo()
+        failure = PluralKitHttpException(429, "")
+        pass(5_500)
+
+        compose.onNodeWithText("Not logged yet").assertIsDisplayed()
+        compose.onNodeWithText("PluralKit is busy", substring = true).assertExists()
+        compose.onNodeWithText("${m[2].name}, ${m[1].name}", substring = true).assertExists()
+    }
+
+    @Test
     fun `asked for after a switch that didn't get through, the picker still says so`() {
         appFromTile()
         offline = true

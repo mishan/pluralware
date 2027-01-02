@@ -155,6 +155,7 @@ class PluralKitRepository(
             val switch = client.getCurrentFronters()
             if (writes.get() == writesBefore) {
                 setFronters(switch)
+                told = null
                 while (true) pendingCorrections.poll()?.invoke(switch) ?: break
                 return Fetched(switch, fresh = true)
             }
@@ -444,7 +445,8 @@ class PluralKitRepository(
     /** [front]: the current switch, if the delete reaches into it. */
     private class UnsettledDelete(val front: Switch?)
 
-    // The last correction friends were told of: the front before it, and after.
+    // The last correction the latest fetch led to: the front before it, and after. A later fetch may find
+    // the same change made again, with another device's between.
     @Volatile private var told: Pair<Switch?, Switch?>? = null
 
     /** Several fixes can end up told at once, after fetches that failed: all of them of the front there is now. */

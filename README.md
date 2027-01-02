@@ -104,8 +104,9 @@ from your phone.
 
 ## Letting friends know when you switch
 
-On your phone, open **Settings** (the gear), choose **Who may be named**, then
-open **Friends**, tap **Add a friend** and pick one of three ways.
+On your phone, open **Settings** (the gear) and choose **Who may be named**.
+Then, back in Settings, open **Friends**, tap **Add a friend** and pick one of
+three ways.
 
 **Private (encrypted)**, recommended. Only your friend can read the
 notifications.

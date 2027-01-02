@@ -104,10 +104,11 @@ class FollowingStoreTest {
 
     @Test
     fun `a dropped registration keeps the follow and its history, and needs a new code sent`() = runBlocking {
-        following("heard", "unheard")
+        following("heard", "unheard", "moved")
         store.received("heard", event("Alex is fronting", 10, 1))
+        store.update("moved") { it.registered("first").registered("second") }
 
-        for (id in listOf("heard", "unheard")) {
+        for (id in listOf("heard", "unheard", "moved")) {
             store.update(id) { it.unregistered() }
             assertEquals(FollowStep.Stopped, store.follows.value.first { it.instance == id }.step)
             store.update(id) { it.copy(problem = null, stopped = false) }
@@ -116,7 +117,7 @@ class FollowingStoreTest {
             store.update(id) { it.registered("code-$id") }
         }
 
-        assertEquals(listOf(FollowStep.CodeChanged, FollowStep.SendCode), store.follows.value.map { it.step })
+        assertEquals(listOf(FollowStep.CodeChanged, FollowStep.SendCode, FollowStep.CodeChanged), store.follows.value.map { it.step })
         assertEquals(listOf("Alex is fronting"), texts("heard"))
     }
 }

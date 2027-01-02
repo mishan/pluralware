@@ -145,6 +145,7 @@ class PickerViewModel(
         val known = members.mapTo(HashSet()) { it.uuid }
         _state.update { it.copy(members = UiState.Content(members), selectedUuids = it.selectedUuids.filter { uuid -> uuid in known }) }
         unchangedFrom = unchangedFrom?.filter { it in known }
+        if (pending?.first?.all { it in known } == false) undo()
     }
 
     /**

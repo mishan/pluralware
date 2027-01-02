@@ -51,7 +51,7 @@ accepted.
    ./gradlew --rerun-tasks testDebugUnitTest lintDebug assembleDebug assembleRelease
    ```
 
-   For changes under `relay/`: `cd relay && npm test`. For `web-receiver/`:
+   For changes under `relay/`: `(cd relay && npm test)`. For `web-receiver/`:
    `node --test 'web-receiver/test/*.test.mjs'`. Then `./gradlew --stop`; the daemons hold a lot
    of memory.
 5. **Check it on real screens:** run the app in an emulator, or render the screens through the UI

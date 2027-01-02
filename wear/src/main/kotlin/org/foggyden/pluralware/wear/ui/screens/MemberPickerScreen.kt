@@ -133,7 +133,7 @@ fun MemberPickerScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         when (val members = state.members) {
             UiState.Loading -> LoadingScreen()
-            is UiState.Error -> state.unsent?.let { NotLogged(it, onRetry = vm::retry) }
+            is UiState.Error -> state.unsent?.let { NotLogged(it, members.message, onRetry = vm::retry) }
                 ?: ErrorScreen(members, onRetry = vm::retry, onSignOut = onSignOut)
             is UiState.Content -> PickerContent(
                 state = state,
@@ -295,9 +295,9 @@ private fun SwitchedTo(what: String, members: List<Member>, modifier: Modifier =
 
 /** A switch that didn't get through, kept to be tried again. */
 @Composable
-private fun NotLogged(members: List<Member>, onRetry: () -> Unit) = ErrorScreen(
+private fun NotLogged(members: List<Member>, reason: String, onRetry: () -> Unit) = ErrorScreen(
     title = "Not logged yet",
-    message = "PluralKit didn't confirm it. Your choice is kept: ${if (members.isEmpty()) "nobody fronting" else members.names()}.",
+    message = "$reason Your choice is kept: ${if (members.isEmpty()) "nobody fronting" else members.names()}.",
     onRetry = onRetry,
 )
 

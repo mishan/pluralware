@@ -64,7 +64,7 @@ data class Follow(
     )
 
     /** With its registration dropped. The next one needs a new code sent, whatever it is. */
-    fun unregistered(): Follow = copy(stopped = true, followCode = null, codeChanged = lastText != null || reached)
+    fun unregistered(): Follow = copy(stopped = true, followCode = null, codeChanged = codeChanged || lastText != null || reached)
 
     /**
      * Whether [event] is a late delivery of a switch older than the one shown.

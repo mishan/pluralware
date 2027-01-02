@@ -756,6 +756,20 @@ class PluralKitRepositoryWritesTest {
     }
 
     @Test
+    fun `the same fix made again tells friends again, when another device undid it between`() = runTest {
+        repository.refreshFronters()
+        val original = history().first()
+        val fix = listOf(members()[4].uuid)
+        assertTrue(repository.setSwitchMembers(original.uuid, fix).isSuccess())
+        client.pk.setSwitchMembers(original.uuid, original.members.map { it.uuid })
+        repository.refreshFronters()
+
+        assertTrue(repository.setSwitchMembers(original.uuid, fix).isSuccess())
+
+        assertEquals(listOf(fix, fix), corrected.map { front -> front!!.members.map { it.uuid } })
+    }
+
+    @Test
     fun `a members fix retried after its response was lost still knows the front it replaced`() = runTest {
         repository.refreshFronters()
         val latest = history().first()

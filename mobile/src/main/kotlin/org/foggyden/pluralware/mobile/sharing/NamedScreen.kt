@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +49,9 @@ internal fun NamedContent(
     onRetry: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    val searchable = members.size > SEARCH_FROM
+    // Or its filter would hide members with nothing on screen to clear it.
+    LaunchedEffect(searchable) { if (!searchable) query = "" }
     val shown = if (query.isBlank()) members else members.filter { it.matches(query.trim()) }
     Scaffold(topBar = { BackTopBar("Who may be named", onBack = onBack) }) { padding ->
         if (loading) {
@@ -65,7 +69,7 @@ internal fun NamedContent(
                 item { OutlinedButton(onClick = onRetry) { Text("Retry") } }
                 return@LazyColumn
             }
-            if (members.size > SEARCH_FROM) {
+            if (searchable) {
                 item {
                     OutlinedTextField(
                         value = query,

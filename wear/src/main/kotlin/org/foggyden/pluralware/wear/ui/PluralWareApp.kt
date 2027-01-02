@@ -1,6 +1,7 @@
 package org.foggyden.pluralware.wear.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -51,6 +52,8 @@ fun PluralWareApp(
                 )
             }
             composable(Routes.PICK_MEMBERS) { entry ->
+                // Left before it could start over: still set, the next request would be no change.
+                DisposableEffect(Unit) { onDispose(onPickerOpened) }
                 MemberPickerScreen(
                     repository = repository,
                     // Not if a newer picker has taken its place.
