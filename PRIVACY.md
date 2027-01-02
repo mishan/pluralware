@@ -20,7 +20,8 @@ sends nothing to its developer.
   keep only the latest; it can't stop them keeping a list of their own. **Show pictures and pronouns**, off
   unless you turn it on for a friend, also sends them the picture address, pronouns and color of the members you
   share, if PluralKit shows those to everyone. **Link to PluralKit**, off in the same way, sends them your system's
-  PluralKit ID and those members' too, with which they can look up everything you've left public there.
+  PluralKit ID and those members' too, with which they can look up everything you've left public there. That can include
+  who's fronting now and before, and members you didn't choose to share.
   - Private notifications are end-to-end encrypted. The push service that delivers them can't
     read them.
   - Simple (ntfy) notifications can be read by whoever runs the ntfy server.

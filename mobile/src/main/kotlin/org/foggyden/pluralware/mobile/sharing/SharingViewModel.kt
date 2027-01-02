@@ -159,8 +159,9 @@ class SharingViewModel(
                     it.copy(loading = false, system = system, members = changesWhileLoading.fold(members) { all, change -> change(all) })
                 }
                 // Turned on while this couldn't load, or changed since: PluralKit lets some systems pick a new one.
-                if (config.value.systemId != system.id && config.value.friends.any { it is Friend.Private && it.links }) {
-                    change { it.copy(systemId = system.id) }
+                editLock.withLock {
+                    val now = config.value
+                    if (now.systemId != system.id && now.friends.any { it is Friend.Private && it.links }) save(now.copy(systemId = system.id))
                 }
             } catch (e: CancellationException) {
                 throw e

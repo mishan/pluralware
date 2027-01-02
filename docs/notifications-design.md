@@ -845,8 +845,9 @@ The same rules in `Following.kt` and `follows.js`, from shared fixtures:
 
 ### 17.3 Sending
 
-- `Friend.Private` gains `details` and `links`, both false. `SharingConfig` gains `systemId`, which
-  the phone fills in when it loads the system, so the watch can send links too.
+- `Friend.Private` gains `details` and `links`, both false. `SharingConfig` gains `systemId`, so the
+  watch can send links too. The phone fills it in when links are turned on, and keeps it current each
+  time Settings loads the system; a system that changes its ID sends a dead link until then.
 - `SwitchSharer` builds `front` per friend from the switch's own members. PluralKit returns them in
   full, with their privacy, when a switch is registered.
 - **A correction** is skipped only if both the words and the members named, by uuid, are the same

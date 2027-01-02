@@ -389,6 +389,14 @@ class SharingViewModelTest {
         assertEquals(true to "sys", links())
         vm.setLinks("p1", false)
         assertEquals(false to "sys", links())
+
+        runBlocking { store.set(store.configFlow.value.copy(systemId = null)) }
+        vm.setLinks("p1", true)
+        assertEquals("already loaded", true to "sys", links())
+
+        runBlocking { store.set(store.configFlow.value.copy(systemId = "old")) }
+        vm.load()
+        assertEquals("changed in PluralKit", true to "sys", links())
     }
 
     @Test

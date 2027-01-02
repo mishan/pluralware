@@ -164,8 +164,9 @@ internal fun FriendContent(
                     }
                 }
                 Hint(
-                    "With a link, they can see everything you've left public in PluralKit. That can include your member list " +
-                        "and who's fronting, even members shown here as \"someone\". Turning it off can't take back a link they've had.",
+                    "With a link, they can see everything you've left public in PluralKit. That can include your member list, " +
+                        "who's fronting and your past switches, even members they're only told about as \"someone\". " +
+                        "Turning it off can't take back a link they've had.",
                 )
                 Hint(
                     if (relaySends) {
