@@ -20,8 +20,11 @@ object WebPushCrypto {
     /** Header (86) + GCM tag (16) + padding delimiter (1). */
     const val OVERHEAD = 103
 
-    /** Ciphertext sizes a push is padded up to, so its length hides how many names it holds. */
-    val BUCKETS = listOf(512, 1024, 2048, 4096)
+    /** Ciphertext sizes a push is padded up to, so its length hides who and how many it names, and whether with an avatar. */
+    val BUCKETS = listOf(2048, 4096)
+
+    /** The longest plaintext that's as long as any other once padded. */
+    val USUAL_ROOM = BUCKETS.first() - OVERHEAD
 
     fun encrypt(followCode: FollowCode, plaintext: ByteArray): ByteArray {
         val bucket = BUCKETS.firstOrNull { plaintext.size + OVERHEAD <= it }

@@ -26,6 +26,8 @@ data class Member(
     val aliases: List<String> = emptyList(),
     /** The parts of this member PluralKit shows only to its system. */
     val privateParts: Set<MemberPrivacy> = emptySet(),
+    /** The parts PluralKit says it shows everyone. One in neither set is one it didn't say about. */
+    val publicParts: Set<MemberPrivacy> = emptySet(),
 ) {
     /** What the watch should actually render. */
     val displayLabel: String get() = displayName ?: name

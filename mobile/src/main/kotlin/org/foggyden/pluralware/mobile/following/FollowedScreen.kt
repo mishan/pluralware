@@ -3,8 +3,9 @@ package org.foggyden.pluralware.mobile.following
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -60,6 +61,7 @@ fun FollowedScreen(viewModel: FollowingViewModel, instance: String, onBack: () -
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FollowedContent(
     follow: Follow,
@@ -87,7 +89,7 @@ internal fun FollowedContent(
                     Column(modifier = Modifier.padding(16.dp)) { FollowStatus(follow, onSendCode, onRetry, rows = true) }
                 }
                 follow.front?.profile?.takeIf { follow.step == FollowStep.Live }?.let { ProfileLink(it, "View system in PluralKit") }
-                Row {
+                FlowRow {
                     if (follow.step == FollowStep.Live) {
                         TextButton(onClick = onSendCode) { Text("Resend follow code") }
                     }

@@ -255,6 +255,10 @@ class SharingViewModel(
         config.copy(friends = config.friends.map { if (it.id == id && it is Friend.Private) it.copy(history = on) else it })
     }
 
+    fun setDetails(id: String, on: Boolean) = change { config ->
+        config.copy(friends = config.friends.map { if (it.id == id && it is Friend.Private) it.copy(details = on) else it })
+    }
+
     fun retryWatch() {
         viewModelScope.launch { editLock.withLock { pushWatch(config.value) } }
     }

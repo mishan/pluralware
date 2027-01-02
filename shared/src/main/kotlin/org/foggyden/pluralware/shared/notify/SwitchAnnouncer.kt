@@ -71,14 +71,18 @@ class SwitchAnnouncer(
 
         /**
          * Tells friends a fix changed who's fronting from [before] to [front]
-         * (null: no switch left), unless what they'd be told is the same.
+         * (null: no switch left), unless what they'd be told is the same. Two members can share a
+         * name, which only friends who are sent more than names could tell apart.
          */
         suspend fun correct(store: SharingStore, sharer: SwitchSharer, before: Switch?, front: Switch?, now: Long): Boolean {
             val shared = store.configFlow.value.sharedMemberUuids
-            if (before != null && SwitchAnnouncement.text(before, shared) == SwitchAnnouncement.textOf(front, shared)) return false
+            fun named(switch: Switch?) = switch?.members.orEmpty().map { it.uuid }.filter { it in shared }
+            val sameWords = before != null && SwitchAnnouncement.text(before, shared) == SwitchAnnouncement.textOf(front, shared)
+            if (sameWords && named(before) == named(front)) return false
             // Even with the relay on: it only hears of new switches, never fixes.
             return record(store, now, { SwitchAnnouncement.correction(front, it.sharedMemberUuids) }) { config, skip ->
-                sharer.announceCorrection(config, front, skip)
+                val cantTell = config.friends.filter { sameWords && (it as? Friend.Private)?.details != true }.map { it.id }
+                sharer.announceCorrection(config, front, skip + cantTell)
             }
         }
 

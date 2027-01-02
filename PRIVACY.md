@@ -17,7 +17,9 @@ sends nothing to its developer.
   the last message they sent each friend, until you remove them or disconnect. **Can see
   history**, for friends with private notifications, says whether their app may list your past switches.
   It's off for friends you add from now on, and on for those you already had. Off, it asks their app to
-  keep only the latest; it can't stop them keeping a list of their own.
+  keep only the latest; it can't stop them keeping a list of their own. **Show pictures and pronouns**, off
+  unless you turn it on for a friend, also sends them the picture address, pronouns and color of the members you
+  share, if PluralKit shows those to everyone.
   - Private notifications are end-to-end encrypted. The push service that delivers them can't
     read them.
   - Simple (ntfy) notifications can be read by whoever runs the ntfy server.

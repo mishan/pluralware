@@ -45,7 +45,7 @@ class WebPushTest {
 
         val ciphertext = WebPushCrypto.encrypt(receiver.followCode, plaintext)
 
-        assertEquals(512, ciphertext.size)
+        assertEquals(2048, ciphertext.size)
         assertArrayEquals(plaintext, receiver.decrypt(ciphertext))
     }
 
@@ -84,8 +84,8 @@ class WebPushTest {
     @Test
     fun `long payloads move up a bucket, so length only hints within a bucket`() {
         val receiver = Receiver()
-        assertEquals(512, WebPushCrypto.encrypt(receiver.followCode, ByteArray(512 - WebPushCrypto.OVERHEAD)).size)
-        assertEquals(1024, WebPushCrypto.encrypt(receiver.followCode, ByteArray(512 - WebPushCrypto.OVERHEAD + 1)).size)
+        assertEquals(2048, WebPushCrypto.encrypt(receiver.followCode, ByteArray(2048 - WebPushCrypto.OVERHEAD)).size)
+        assertEquals(4096, WebPushCrypto.encrypt(receiver.followCode, ByteArray(2048 - WebPushCrypto.OVERHEAD + 1)).size)
     }
 
     @Test

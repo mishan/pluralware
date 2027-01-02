@@ -79,6 +79,7 @@ internal data class FriendActions(
     /** Returns whether the code was one. */
     val newCode: (String) -> Boolean = { false },
     val history: (Boolean) -> Unit = {},
+    val details: (Boolean) -> Unit = {},
     val rename: (String) -> Unit = {},
     val remove: () -> Unit = {},
 )
@@ -144,6 +145,24 @@ internal fun FriendContent(
                     "A change reaches them with your next switch or test. Turning it off then deletes the list they have, " +
                         "if their PluralWare is up to date. Nothing can stop them keeping a list of their own." +
                         if (relaySends) " Your relay has to be up to date too." else " So does the PluralWare on your watch, if you have one.",
+                )
+                SettingsGroup {
+                    SettingsRow(
+                        "Show pictures and pronouns",
+                        second = "Sends each fronter's picture, pronouns and color with their name.",
+                        modifier = Modifier.toggleable(value = friend.details, role = Role.Switch, onValueChange = actions.details),
+                    ) {
+                        Switch(checked = friend.details, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+                Hint(
+                    if (relaySends) {
+                        "Your relay sends your switches without these. Only corrections, which your phone sends, have them."
+                    } else {
+                        "From your next switch on, for members you share, and only what's public in PluralKit. " +
+                            "A picture kept anywhere but PluralKit's own server shows as an initial. " +
+                            "The PluralWare on your watch has to be up to date too, if you have one."
+                    },
                 )
             }
             is Friend.Simple -> Hint("Past messages stay in their ntfy app, so they can look back at your switches.")

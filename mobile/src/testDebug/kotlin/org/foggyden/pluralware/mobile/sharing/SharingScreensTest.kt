@@ -173,6 +173,7 @@ class SharingScreensTest {
                                 test = { events += "test" },
                                 newCode = { events += "code:$it"; true },
                                 history = { events += "history:$it" },
+                                details = { events += "details:$it" },
                                 rename = { events += "rename:$it" },
                                 remove = { events += "remove" },
                             ),
@@ -191,7 +192,8 @@ class SharingScreensTest {
             Detail(alex) to listOf("Nothing sent from this phone yet.", "Only switches made in PluralWare are sent."),
             Detail(alex, lastSent = LastSent("Bea is fronting", now.minusSeconds(7200).toEpochMilli())) to
                 listOf("Last sent from this phone: \"Bea is fronting\", 2h ago"),
-            Detail(alex, relaySends = true) to listOf("Your relay sends your switches, so what it sends isn't listed here."),
+            Detail(alex, relaySends = true) to
+                listOf("Your relay sends your switches, so what it sends isn't listed here.", "Your relay sends your switches without these."),
             Detail(alex, gone = true) to listOf("Stopped receiving. Ask them for a new follow code."),
             Detail(kit, failure = "HTTP 403") to listOf("The ntfy server refused (HTTP 403)."),
             Detail(alex, testResult = SendOutcome.Delivered) to listOf("Sent. Ask them if it arrived."),
@@ -208,13 +210,15 @@ class SharingScreensTest {
     }
 
     @Test
-    fun `seeing history can be turned on and off, where it can be`() {
+    fun `seeing history, and pictures, can be turned on and off, where they can be`() {
         friend(Detail(alex))
         for (on in listOf(true, false)) {
-            detail = Detail(alex.copy(history = on))
-            compose.onNode(isToggleable()).performScrollTo().run { if (on) assertIsOn() else assertIsOff() }.performClick()
+            detail = Detail(alex.copy(history = on, details = !on))
+            for ((title, isOn) in listOf("Can see history" to on, "Show pictures and pronouns" to !on)) {
+                compose.onNode(isToggleable() and hasText(title)).performScrollTo().run { if (isOn) assertIsOn() else assertIsOff() }.performClick()
+            }
         }
-        assertEquals(listOf("history:false", "history:true"), events)
+        assertEquals(listOf("history:false", "details:true", "history:true", "details:false"), events)
 
         for ((to, says) in listOf(kit to "stay in their ntfy app", server to "stay in the channel")) {
             detail = Detail(to)

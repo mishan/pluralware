@@ -248,6 +248,7 @@ fun NavGraphBuilder.settingsRoutes(
                 test = { vm.sendTest(friend.id) },
                 newCode = { vm.replaceFollowCode(friend.id, it) },
                 history = { vm.setHistory(friend.id, it) },
+                details = { vm.setDetails(friend.id, it) },
                 rename = { vm.rename(friend.id, it) },
                 remove = { vm.removeFriend(friend.id) },
             ),

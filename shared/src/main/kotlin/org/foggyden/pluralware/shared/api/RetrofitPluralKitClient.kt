@@ -248,6 +248,7 @@ class RetrofitPluralKitClient internal constructor(
         proxyTags = proxyTags.map { ProxyTag(it.prefix, it.suffix) },
         aliases = aliases.orEmpty(),
         privateParts = MemberPrivacy.entries.filterTo(HashSet()) { privacy?.get(it.apiKey) == "private" },
+        publicParts = MemberPrivacy.entries.filterTo(HashSet()) { privacy?.get(it.apiKey) == "public" },
     )
 
     private fun SwitchFullDto.toDomain() = Switch(

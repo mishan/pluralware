@@ -113,7 +113,7 @@ test('a new switch goes to every friend, each their own way', async () => {
   // The app's pushes share it, so its correction replaces a mistake a push service still holds.
   assert.equal(push.init.headers.topic, 'front');
   assert.match(push.init.headers.authorization, /^vapid t=.+, k=.+$/);
-  assert.equal(push.init.body.length, 512);
+  assert.equal(push.init.body.length, 2048);
 
   const ntfy = sent.find((s) => s.url === 'https://ntfy.example.org/');
   assert.equal(ntfy.init.headers.authorization, 'Bearer tk_x');

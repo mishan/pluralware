@@ -265,11 +265,22 @@ class PluralKitWritesTest {
     }
 
     @Test
+    fun `who's in front comes with what's public of them, however we hear of it`() = runTest {
+        val front = """{"id":"s","timestamp":"2026-01-15T12:00:00Z","members":[${alexJson.dropLast(1)},"privacy":{"avatar_privacy":"public","pronoun_privacy":null}}]}"""
+        repeat(2) { respond(body = front) }
+        for (switch in listOf(client.registerSwitch(listOf("uuid-alex")), client.getCurrentFronters()!!)) {
+            assertEquals(setOf(MemberPrivacy.Avatar), switch.members.single().publicParts)
+        }
+    }
+
+    @Test
     fun `privacy settings come through, private only when PluralKit says so`() = runTest {
         for ((privacy, private) in listOf(""","privacy":{"visibility":"private"}""" to true,
             ""","privacy":{"visibility":"public"}""" to false, ""","privacy":null""" to false, "" to false)) {
             respond(body = """[{"id":"abcde","uuid":"uuid-alex","name":"Alex"$privacy}]""")
-            assertEquals(privacy, private, client.getOwnMembers().single().isPrivate)
+            val member = client.getOwnMembers().single()
+            assertEquals(privacy, private, member.isPrivate)
+            assertEquals(privacy, if ("public" in privacy) setOf(MemberPrivacy.Visibility) else emptySet(), member.publicParts)
         }
         for ((privacy, private) in listOf(""","privacy":{"front_privacy":"private"}""" to true,
             ""","privacy":{"front_privacy":"public"}""" to false, "" to false)) {

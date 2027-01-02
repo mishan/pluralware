@@ -6,6 +6,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.preview.PreviewData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -195,6 +196,30 @@ class SwitchAnnouncerTest {
             SwitchAnnouncer.correct(store, sharer, before, after, now)
             assertEquals(what, if (sent) 1 else 0, sends)
         }
+    }
+
+    @Test
+    fun `a correction between members of the same name reaches only friends sent more than names`() = runTest {
+        val m = PreviewData.members
+        fun s(vararg members: Member) = org.foggyden.pluralware.shared.model.Switch("x", java.time.Instant.EPOCH, members.toList())
+        val twin = m[1].copy(displayName = m[0].displayLabel)
+        val code = FollowCode("Sam", "https://push.example/sam", "PUB", "AUTH")
+        val friends = listOf(
+            Friend.Private("faces", "Sam", code, details = true), Friend.Private("names", "Kit", code), Friend.Simple("ntfy", "Lee", "pw_lee"),
+        )
+        val store = InMemorySharingStore(config.copy(friends = friends, sharedMemberUuids = setOf(m[0].uuid, twin.uuid)))
+        val skipped = mutableListOf<Set<String>>()
+        coEvery { sharer.announceCorrection(any(), any(), any(), any()) } answers {
+            skipped += thirdArg<Set<String>>()
+            emptyMap()
+        }
+
+        SwitchAnnouncer.correct(store, sharer, s(m[0]), s(twin), now)
+        // Nobody may learn that who's hidden changed.
+        SwitchAnnouncer.correct(store, sharer, s(m[0], m[2]), s(m[0], m[3]), now)
+        SwitchAnnouncer.correct(store, sharer, s(m[0]), s(m[0], twin), now)
+
+        assertEquals(listOf(setOf("names", "ntfy"), emptySet()), skipped)
     }
 
     @Test
