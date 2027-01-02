@@ -158,6 +158,11 @@ class SharingViewModel(
                 _state.update {
                     it.copy(loading = false, system = system, members = changesWhileLoading.fold(members) { all, change -> change(all) })
                 }
+                // Turned on while this couldn't load, or changed since: PluralKit lets some systems pick a new one.
+                editLock.withLock {
+                    val now = config.value
+                    if (now.systemId != system.id && now.friends.any { it is Friend.Private && it.links }) save(now.copy(systemId = system.id))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -257,6 +262,13 @@ class SharingViewModel(
 
     fun setDetails(id: String, on: Boolean) = change { config ->
         config.copy(friends = config.friends.map { if (it.id == id && it is Friend.Private) it.copy(details = on) else it })
+    }
+
+    fun setLinks(id: String, on: Boolean) = change { config ->
+        config.copy(
+            friends = config.friends.map { if (it.id == id && it is Friend.Private) it.copy(links = on) else it },
+            systemId = _state.value.system?.id ?: config.systemId,
+        )
     }
 
     fun retryWatch() {

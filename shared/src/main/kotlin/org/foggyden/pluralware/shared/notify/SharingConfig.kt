@@ -37,6 +37,8 @@ data class SharingConfig(
     val ntfy: NtfyServer? = null,
     /** The optional phase C relay (§10). */
     val relay: RelaySettings? = null,
+    /** The system's short PluralKit ID, for friends given links. */
+    val systemId: String? = null,
 ) {
     val isSharing: Boolean get() = friends.isNotEmpty()
 
@@ -83,6 +85,8 @@ sealed interface Friend {
         val history: Boolean = true,
         /** Whether they're sent the avatar, pronouns and color of each member named to them. */
         val details: Boolean = false,
+        /** Whether they're sent PluralKit IDs, which lead to everything public there. */
+        val links: Boolean = false,
     ) : Friend
 
     /** Plain messages on an ntfy topic (§5). */

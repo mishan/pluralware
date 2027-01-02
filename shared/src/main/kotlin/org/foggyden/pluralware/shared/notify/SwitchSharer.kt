@@ -36,7 +36,7 @@ class SwitchSharer(
         sendAll(config, SwitchPayload.correction(config.title, front, config.sharedMemberUuids, now), front?.members.orEmpty(), skipFriendIds)
 
     suspend fun test(config: SharingConfig, friend: Friend, now: Instant): SendOutcome =
-        sendTo(friend, config, SwitchPayload.testMessage(config.title, now), emptyList())
+        sendTo(friend, config, SwitchPayload.testMessage(config.title, now), fronters = null)
 
     private suspend fun sendAll(
         config: SharingConfig,
@@ -51,13 +51,13 @@ class SwitchSharer(
             .toMap()
     }
 
-    private suspend fun sendTo(friend: Friend, config: SharingConfig, payload: SwitchPayload, fronters: List<Member>): SendOutcome =
+    private suspend fun sendTo(friend: Friend, config: SharingConfig, payload: SwitchPayload, fronters: List<Member>?): SendOutcome =
         try {
             when (friend) {
                 is Friend.Private -> {
                     val vapid = config.vapid ?: return SendOutcome.Failed("no VAPID key")
-                    val theirs = payload.copy(history = friend.history).detailed(friend, fronters, config.sharedMemberUuids)
-                    withOneRetry { webPush.send(friend, vapid, theirs) }
+                    val theirs = payload.copy(history = friend.history)
+                    withOneRetry { webPush.send(friend, vapid, fronters?.let { theirs.detailed(friend, it, config) } ?: theirs) }
                 }
                 is Friend.Simple -> {
                     val server = config.ntfy ?: return SendOutcome.Failed("no ntfy server")

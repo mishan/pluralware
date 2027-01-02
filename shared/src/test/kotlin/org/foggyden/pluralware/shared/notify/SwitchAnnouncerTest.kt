@@ -205,7 +205,8 @@ class SwitchAnnouncerTest {
         val twin = m[1].copy(displayName = m[0].displayLabel)
         val code = FollowCode("Sam", "https://push.example/sam", "PUB", "AUTH")
         val friends = listOf(
-            Friend.Private("faces", "Sam", code, details = true), Friend.Private("names", "Kit", code), Friend.Simple("ntfy", "Lee", "pw_lee"),
+            Friend.Private("faces", "Sam", code, details = true), Friend.Private("names", "Kit", code), Friend.Private("links", "Max", code, links = true),
+            Friend.Simple("ntfy", "Lee", "pw_lee"),
         )
         val store = InMemorySharingStore(config.copy(friends = friends, sharedMemberUuids = setOf(m[0].uuid, twin.uuid)))
         val skipped = mutableListOf<Set<String>>()

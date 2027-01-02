@@ -174,6 +174,7 @@ class SharingScreensTest {
                                 newCode = { events += "code:$it"; true },
                                 history = { events += "history:$it" },
                                 details = { events += "details:$it" },
+                                links = { events += "links:$it" },
                                 rename = { events += "rename:$it" },
                                 remove = { events += "remove" },
                             ),
@@ -210,15 +211,15 @@ class SharingScreensTest {
     }
 
     @Test
-    fun `seeing history, and pictures, can be turned on and off, where they can be`() {
+    fun `seeing history, pictures and links can be turned on and off, where they can be`() {
         friend(Detail(alex))
         for (on in listOf(true, false)) {
-            detail = Detail(alex.copy(history = on, details = !on))
-            for ((title, isOn) in listOf("Can see history" to on, "Show pictures and pronouns" to !on)) {
+            detail = Detail(alex.copy(history = on, details = !on, links = on))
+            for ((title, isOn) in listOf("Can see history" to on, "Show pictures and pronouns" to !on, "Link to PluralKit" to on)) {
                 compose.onNode(isToggleable() and hasText(title)).performScrollTo().run { if (isOn) assertIsOn() else assertIsOff() }.performClick()
             }
         }
-        assertEquals(listOf("history:false", "details:true", "history:true", "details:false"), events)
+        assertEquals(listOf("history:false", "details:true", "links:false", "history:true", "details:false", "links:true"), events)
 
         for ((to, says) in listOf(kit to "stay in their ntfy app", server to "stay in the channel")) {
             detail = Detail(to)

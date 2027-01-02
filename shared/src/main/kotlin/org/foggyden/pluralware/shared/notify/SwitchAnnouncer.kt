@@ -81,7 +81,7 @@ class SwitchAnnouncer(
             if (sameWords && named(before) == named(front)) return false
             // Even with the relay on: it only hears of new switches, never fixes.
             return record(store, now, { SwitchAnnouncement.correction(front, it.sharedMemberUuids) }) { config, skip ->
-                val cantTell = config.friends.filter { sameWords && (it as? Friend.Private)?.details != true }.map { it.id }
+                val cantTell = config.friends.filter { sameWords && !(it is Friend.Private && (it.details || it.links)) }.map { it.id }
                 sharer.announceCorrection(config, front, skip + cantTell)
             }
         }
