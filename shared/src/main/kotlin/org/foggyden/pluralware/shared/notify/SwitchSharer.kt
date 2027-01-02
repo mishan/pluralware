@@ -6,6 +6,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.model.Switch
 
 /**
@@ -23,7 +24,7 @@ class SwitchSharer(
         switch: Switch,
         skipFriendIds: Set<String> = emptySet(),
     ): Map<Friend, SendOutcome> =
-        sendAll(config, SwitchPayload.of(config.title, switch, config.sharedMemberUuids), skipFriendIds)
+        sendAll(config, SwitchPayload.of(config.title, switch, config.sharedMemberUuids), switch.members, skipFriendIds)
 
     /** [front] is who's fronting after a fix changed it; null if no switch is left. */
     suspend fun announceCorrection(
@@ -32,29 +33,31 @@ class SwitchSharer(
         skipFriendIds: Set<String> = emptySet(),
         now: Instant = Instant.now(),
     ): Map<Friend, SendOutcome> =
-        sendAll(config, SwitchPayload.correction(config.title, front, config.sharedMemberUuids, now), skipFriendIds)
+        sendAll(config, SwitchPayload.correction(config.title, front, config.sharedMemberUuids, now), front?.members.orEmpty(), skipFriendIds)
 
     suspend fun test(config: SharingConfig, friend: Friend, now: Instant): SendOutcome =
-        sendTo(friend, config, SwitchPayload.testMessage(config.title, now))
+        sendTo(friend, config, SwitchPayload.testMessage(config.title, now), emptyList())
 
     private suspend fun sendAll(
         config: SharingConfig,
         payload: SwitchPayload,
+        fronters: List<Member>,
         skipFriendIds: Set<String>,
     ): Map<Friend, SendOutcome> = coroutineScope {
         config.friends
             .filter { it.id !in skipFriendIds }
-            .map { friend -> async { friend to sendTo(friend, config, payload) } }
+            .map { friend -> async { friend to sendTo(friend, config, payload, fronters) } }
             .awaitAll()
             .toMap()
     }
 
-    private suspend fun sendTo(friend: Friend, config: SharingConfig, payload: SwitchPayload): SendOutcome =
+    private suspend fun sendTo(friend: Friend, config: SharingConfig, payload: SwitchPayload, fronters: List<Member>): SendOutcome =
         try {
             when (friend) {
                 is Friend.Private -> {
                     val vapid = config.vapid ?: return SendOutcome.Failed("no VAPID key")
-                    withOneRetry { webPush.send(friend, vapid, payload.copy(history = friend.history)) }
+                    val theirs = payload.copy(history = friend.history).detailed(friend, fronters, config.sharedMemberUuids)
+                    withOneRetry { webPush.send(friend, vapid, theirs) }
                 }
                 is Friend.Simple -> {
                     val server = config.ntfy ?: return SendOutcome.Failed("no ntfy server")

@@ -26,6 +26,8 @@ data class Member(
     val aliases: List<String> = emptyList(),
     /** The parts of this member PluralKit shows only to its system. */
     val privateParts: Set<MemberPrivacy> = emptySet(),
+    /** Whether PluralKit said what's private. It tells only the system itself, so [privateParts] can be empty for not knowing. */
+    val privacyKnown: Boolean = false,
 ) {
     /** What the watch should actually render. */
     val displayLabel: String get() = displayName ?: name
@@ -35,6 +37,9 @@ data class Member(
      * members start out unshared (docs/notifications-design.md §6).
      */
     val isPrivate: Boolean get() = MemberPrivacy.Visibility in privateParts
+
+    /** Whether PluralKit shows [part] to everyone, as far as we were told. */
+    fun isPublic(part: MemberPrivacy): Boolean = privacyKnown && part !in privateParts
 }
 
 /** Each part of a member PluralKit can keep private, by its key in the API's privacy object. */

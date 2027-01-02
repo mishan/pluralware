@@ -5,7 +5,7 @@ const subtle = globalThis.crypto.subtle;
 const enc = new TextEncoder();
 
 export const OVERHEAD = 103; // header 86 + GCM tag 16 + padding delimiter 1
-export const BUCKETS = [512, 1024, 2048, 4096];
+export const BUCKETS = [2048, 4096];
 const RECORD_SIZE = 4096;
 
 // btoa/atob rather than Buffer: Workers have no Buffer.

@@ -353,20 +353,24 @@ class SharingViewModelTest {
     }
 
     @Test
-    fun `a new friend can't see history until it's turned on, and a new code keeps the choice`() {
+    fun `a new friend sees no history or details until they're turned on, and a new code keeps the choice`() {
         withFollower()
         runBlocking { store.set(store.configFlow.value.copy(vapid = VapidKeys("pub", "priv"))) }
         val vm = viewModel()
         fun history() = store.configFlow.value.friends.filterIsInstance<Friend.Private>().associate { it.label to it.history }
+        fun details() = store.configFlow.value.friends.filterIsInstance<Friend.Private>().associate { it.label to it.details }
 
         assertTrue(vm.addFollowCode(newCode.encode(), "Bea"))
         assertEquals(mapOf("Alex" to true, "Bea" to false), history())
+        assertEquals(mapOf("Alex" to false, "Bea" to false), details())
 
         val bea = store.configFlow.value.friends.last().id
         vm.setHistory(bea, true)
         vm.setHistory("p1", false)
+        vm.setDetails("p1", true)
         assertTrue(vm.replaceFollowCode("p1", newCode.encode()))
         assertEquals(mapOf("Alex" to false, "Bea" to true), history())
+        assertEquals(mapOf("Alex" to true, "Bea" to false), details())
     }
 
     @Test

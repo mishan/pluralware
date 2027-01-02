@@ -32,11 +32,11 @@ test('reproduces the RFC 8291 example message byte for byte', async () => {
 test('pads to a size bucket, and the receiver gets the plaintext back', async () => {
   const text = new TextEncoder().encode('{"system":"Sample","text":"Alex is fronting","switchedAt":"2026-09-27T14:02:00Z","v":1}');
   const message = await encrypt({ p256dh: rfc.uaPublic, auth: rfc.auth }, text);
-  assert.equal(message.length, 512);
+  assert.equal(message.length, 2048);
   assert.deepEqual(await decrypt(message, rfc.uaPublic, rfc.uaPrivate, rfc.auth), text);
 
-  const big = await encrypt({ p256dh: rfc.uaPublic, auth: rfc.auth }, new Uint8Array(512 - OVERHEAD + 1));
-  assert.equal(big.length, 1024);
+  const big = await encrypt({ p256dh: rfc.uaPublic, auth: rfc.auth }, new Uint8Array(2048 - OVERHEAD + 1));
+  assert.equal(big.length, 4096);
 });
 
 test('the VAPID token verifies and names the push origin', async () => {

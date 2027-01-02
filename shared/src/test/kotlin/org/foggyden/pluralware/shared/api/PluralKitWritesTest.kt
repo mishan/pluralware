@@ -269,7 +269,9 @@ class PluralKitWritesTest {
         for ((privacy, private) in listOf(""","privacy":{"visibility":"private"}""" to true,
             ""","privacy":{"visibility":"public"}""" to false, ""","privacy":null""" to false, "" to false)) {
             respond(body = """[{"id":"abcde","uuid":"uuid-alex","name":"Alex"$privacy}]""")
-            assertEquals(privacy, private, client.getOwnMembers().single().isPrivate)
+            val member = client.getOwnMembers().single()
+            assertEquals(privacy, private, member.isPrivate)
+            assertEquals("$privacy, as far as we know", "public" in privacy, member.isPublic(MemberPrivacy.Visibility))
         }
         for ((privacy, private) in listOf(""","privacy":{"front_privacy":"private"}""" to true,
             ""","privacy":{"front_privacy":"public"}""" to false, "" to false)) {

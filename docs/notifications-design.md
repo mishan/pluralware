@@ -135,8 +135,8 @@ list to check against, an older *correction* delivered a second time shows again
 A correction also has an `"id"`, so that a receiver can tell one from an equal one before it (a switch
 fixed to someone, away and back again) and from the same one delivered twice.
 
-- **Padded** to a fixed size bucket (512 bytes, or the next bucket up for unusually long names)
-  before encryption, so the ciphertext's length doesn't give away how many names are in it.
+- **Padded** to a fixed size (2048 bytes, or 4096 for unusually long names) before encryption, so the
+  ciphertext's length doesn't give away how many names are in it, or whether they have avatars.
 - **TTL of 12 hours.** A friend whose device is offline still gets the latest switch when it
   reconnects. The receiver shows `switchedAt` ("since 2:02 PM") and **replaces** the previous
   notification for that system, so a backlog collapses to the current state instead of a stack of

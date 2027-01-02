@@ -51,7 +51,7 @@ class SendersTest {
         assertEquals("front", request.getHeader("Topic"))
         assertTrue(request.getHeader("Authorization")!!.startsWith("vapid t="))
         assertTrue(request.getHeader("User-Agent")!!.startsWith("PluralWare/9.9.9 "))
-        assertEquals(512L, request.bodySize)
+        assertEquals(2048L, request.bodySize)
         // Ciphertext only: the text is nowhere in the body.
         assertTrue("fronting" !in request.body.readUtf8())
     }

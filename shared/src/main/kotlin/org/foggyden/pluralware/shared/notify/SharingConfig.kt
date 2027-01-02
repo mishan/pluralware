@@ -81,6 +81,8 @@ sealed interface Friend {
         val followCode: FollowCode,
         /** Whether their app may list past switches. On for friends from before this could be chosen; off for new ones. */
         val history: Boolean = true,
+        /** Whether they're sent the avatar, pronouns and color of each member named to them. */
+        val details: Boolean = false,
     ) : Friend
 
     /** Plain messages on an ntfy topic (§5). */

@@ -1,6 +1,8 @@
 package org.foggyden.pluralware.shared.notify
 
 import kotlinx.serialization.Serializable
+import org.foggyden.pluralware.shared.model.Member
+import org.foggyden.pluralware.shared.model.MemberPrivacy
 
 /** A fronter a system named to a follower, with what it let them see (docs/notifications-design.md §17). */
 @Serializable
@@ -49,3 +51,24 @@ fun SwitchPayload.shownFront(): Front? = Front(
     more = more && front.isNotEmpty(),
     pk = pk?.takeIf(PK_ID::matches),
 ).takeIf { it != Front() }
+
+/**
+ * With what [friend] may see of the [fronters] named to them: only what PluralKit shows everyone,
+ * and no avatar its [shownFront] wouldn't show. A Discord avatar's address holds its account's ID,
+ * which leads to the system. What won't fit in a push of the usual size is left out, so its size
+ * tells whoever carries it nothing.
+ */
+internal fun SwitchPayload.detailed(friend: Friend.Private, fronters: List<Member>, sharedMemberUuids: Set<String>): SwitchPayload {
+    if (!friend.details) return this
+    val named = fronters.filter { it.uuid in sharedMemberUuids }.map { member ->
+        Fronter(
+            name = member.displayLabel,
+            pronouns = member.pronouns?.takeIf { member.isPublic(MemberPrivacy.Pronouns) },
+            color = member.color,
+            avatar = member.avatarUrl?.takeIf { member.isPublic(MemberPrivacy.Avatar) && it.startsWith(AVATARS) },
+        )
+    }
+    if (named.isEmpty()) return this
+    val full = copy(front = named, more = named.size < fronters.size)
+    return listOf(full, full.copy(front = named.map { it.copy(avatar = null) })).firstOrNull { it.toBytes().size <= WebPushCrypto.USUAL_ROOM } ?: this
+}
