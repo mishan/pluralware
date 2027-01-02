@@ -157,10 +157,11 @@ internal fun FriendContent(
                 }
                 Hint(
                     if (relaySends) {
-                        "Your relay sends your switches, and it doesn't send these."
+                        "Your relay sends your switches without these. Only corrections, which your phone sends, have them."
                     } else {
                         "From your next switch on, for members you share, and only what's public in PluralKit. " +
-                            "A picture kept anywhere but PluralKit's own server shows as an initial."
+                            "A picture kept anywhere but PluralKit's own server shows as an initial. " +
+                            "The PluralWare on your watch has to be up to date too, if you have one."
                     },
                 )
             }

@@ -192,7 +192,8 @@ class SharingScreensTest {
             Detail(alex) to listOf("Nothing sent from this phone yet.", "Only switches made in PluralWare are sent."),
             Detail(alex, lastSent = LastSent("Bea is fronting", now.minusSeconds(7200).toEpochMilli())) to
                 listOf("Last sent from this phone: \"Bea is fronting\", 2h ago"),
-            Detail(alex, relaySends = true) to listOf("Your relay sends your switches, so what it sends isn't listed here."),
+            Detail(alex, relaySends = true) to
+                listOf("Your relay sends your switches, so what it sends isn't listed here.", "Your relay sends your switches without these."),
             Detail(alex, gone = true) to listOf("Stopped receiving. Ask them for a new follow code."),
             Detail(kit, failure = "HTTP 403") to listOf("The ntfy server refused (HTTP 403)."),
             Detail(alex, testResult = SendOutcome.Delivered) to listOf("Sent. Ask them if it arrived."),

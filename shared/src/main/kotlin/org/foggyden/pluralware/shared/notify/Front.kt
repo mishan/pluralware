@@ -63,9 +63,9 @@ internal fun SwitchPayload.detailed(friend: Friend.Private, fronters: List<Membe
     val named = fronters.filter { it.uuid in sharedMemberUuids }.map { member ->
         Fronter(
             name = member.displayLabel,
-            pronouns = member.pronouns?.takeIf { member.isPublic(MemberPrivacy.Pronouns) },
+            pronouns = member.pronouns?.takeIf { MemberPrivacy.Pronouns in member.publicParts },
             color = member.color,
-            avatar = member.avatarUrl?.takeIf { member.isPublic(MemberPrivacy.Avatar) && it.startsWith(AVATARS) },
+            avatar = member.avatarUrl?.takeIf { MemberPrivacy.Avatar in member.publicParts && it.startsWith(AVATARS) },
         )
     }
     if (named.isEmpty()) return this

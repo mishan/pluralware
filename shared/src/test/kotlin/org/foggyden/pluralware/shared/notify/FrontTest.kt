@@ -40,7 +40,8 @@ class FrontTest {
     /** Every part says whose and what it is, so one that leaks can be named. */
     private fun member(id: String, known: Boolean, private: Set<MemberPrivacy>, host: String = "https://cdn.pluralkit.me/") = Member(
         "pk$id", "uuid-$id", "name-$id", displayName = "label-$id", pronouns = "pronouns-$id", color = "d9962b",
-        avatarUrl = "${host}avatar-$id", description = "description-$id", privateParts = private, privacyKnown = known,
+        avatarUrl = "${host}avatar-$id", description = "description-$id", privateParts = private,
+        publicParts = if (known) MemberPrivacy.entries.toSet() - private else emptySet(),
     )
 
     @Test
