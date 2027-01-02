@@ -776,3 +776,91 @@ the name they gave, so a stranger's code can be noticed and declined.
   - an old relay's view of an upload names only the intersection;
   - an upload without `labels` is read as before.
 - **Size:** the watch copy stays within its budget for a large system.
+
+## 17. Who's fronting, with pictures
+
+A followed system's card shows each fronter it names with their avatar, pronouns and color, in the
+app and on the web page. A friend can also be given links to PluralKit. Private mode only: ntfy and
+Discord messages stay as they are, and so does the history, which is words.
+
+Two rules:
+- **Nobody new is revealed.** Details go only with members already named to that friend, and only
+  what PluralKit shows everyone.
+- **A PluralKit ID is a key to the rest.** A member's ID leads to their system, and that to whatever
+  else is public: the member list, and who's fronting, including anyone §6 calls "someone". So IDs
+  are sent only to a friend whose **Link to PluralKit** is on. It's off by default, for friends
+  already added too.
+
+### 17.1 The payload
+
+`SwitchPayload` gains three optional fields, left out when empty:
+
+    "front": [{"name": "Bea", "pronouns": "she/her", "color": "d9962b",
+               "avatar": "https://cdn.pluralkit.me/...", "pk": "abcde"}],
+    "more": true,
+    "pk": "exmpl"
+
+- `front`: the named fronters, in front order. `more`: someone else is fronting too; never how many
+  or where in the order.
+- `pk`: the member's and the system's short IDs, only for a friend with links on.
+- `text` stays, and is what notifications, the history and older receivers use. A receiver without
+  `front`, or a payload without it, shows the card as today.
+- **Private parts:** `pronouns` and `avatar` are left out when the member's `pronoun_privacy` or
+  `avatar_privacy` is private. PluralKit has no privacy for color. If PluralKit didn't say what is
+  private (`privacy` is null, as for anyone but the owner), both are left out: unknown is private.
+  So `Member` must tell "nothing private" from "not told".
+- **Size:** one push holds 4096 bytes, less 103. If the payload is larger it's sent without
+  avatars, and if it's still too large, without `front`. The words always go.
+- **Padding:** the smallest bucket becomes 2048 for every Private push, switch-outs and tests too, so
+  its size doesn't say whether someone with a picture is in front.
+- Corrections carry `front` for the corrected front. Tests carry no `front`, but do carry `pk` when
+  links are on.
+
+### 17.2 Receiving
+
+The same rules in `Following.kt` and `follows.js`, from shared fixtures:
+- `front`, `more` and `pk` are kept with the follow, for its latest switch only, and replaced
+  together with `lastText`. A late or repeated push changes none of them. They aren't kept in the
+  history.
+- A new switch or correction without `front` clears the old one: the card must never show one
+  front's words with another's faces.
+- A switch or test without `pk` removes every ID kept. That's how turning links off reaches them.
+- **Avatars load only from `cdn.pluralkit.me`, `cdn.discordapp.com` and `media.discordapp.net`, by
+  https.** PluralKit takes any address as an avatar, so a followed system could otherwise use one on
+  its own server to learn when a follower looks, and from where. Anything else, or a picture that
+  won't load, shows the initial on the member's color.
+- **Links** are built from the ID, never taken from the payload:
+  `https://dash.pluralkit.me/profile/s/ID` and `/profile/m/ID`, and only if it's 5 or 6 letters.
+- **The app** keeps avatars in memory only, not in Coil's disk cache, which isn't encrypted and
+  would outlive an unfollow.
+- **The page** adds the three hosts to `img-src`; it already sends no referrer. Its footer, which
+  says nothing leaves the browser, has to say that pictures come from PluralKit and Discord.
+
+### 17.3 Sending
+
+- `Friend.Private` gains `links: Boolean = false`. `SharingConfig` gains `systemId`, which the phone
+  fills in when it loads the system, so the watch can send links too.
+- `SwitchSharer` builds `front` from the switch's own members. PluralKit returns them in full, with
+  their privacy, when a switch is registered.
+- **The relay** hears only uuids, so the upload gains `details`, by member uuid, already stripped of
+  private parts, and `systemId`. Member IDs and `systemId` are in it only if some friend has links
+  on. A relay from before this ignores them and sends words.
+- `RelayNameSync` uploads after a change to a shared member's pronouns, color, avatar or privacy
+  too. Edits made outside PluralWare reach the relay when sharing settings are next opened, as names
+  do today; until then an avatar made private in Discord is still sent. The setting says so.
+
+### 17.4 Order
+
+1. Receivers, app and page: payload, storage, cards. Nothing sends it yet.
+2. Senders, phone and watch.
+3. Link to PluralKit.
+4. The relay.
+
+### 17.5 Tests
+
+- From shared fixtures, in Kotlin and JS: the payload for a front that's named, partly named, hidden
+  and switched out; each receiving rule in 17.2.
+- For every combination of shared, private, unknown privacy and links: no hidden member's name or
+  details, no private part, and no ID without links, anywhere in the payload or the relay upload.
+- A front too large for one push still sends its words.
+- Avatar addresses: lookalike hosts, http, ports and user info are refused.
