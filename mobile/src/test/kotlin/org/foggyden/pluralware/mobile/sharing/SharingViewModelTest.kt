@@ -374,6 +374,24 @@ class SharingViewModelTest {
     }
 
     @Test
+    fun `turning links on for a friend keeps the system's ID to send, once it's known`() {
+        withFollower()
+        fun links() = store.configFlow.value.run { (friends.first() as Friend.Private).links to systemId }
+
+        membersLoad = false
+        val vm = viewModel()
+        assertEquals(false to null, links())
+        vm.setLinks("p1", true)
+        assertEquals(true to null, links())
+
+        membersLoad = true
+        vm.load()
+        assertEquals(true to "sys", links())
+        vm.setLinks("p1", false)
+        assertEquals(false to "sys", links())
+    }
+
+    @Test
     fun `something that isn't a follow code changes nothing and says so`() {
         withFollower()
         val vm = viewModel()

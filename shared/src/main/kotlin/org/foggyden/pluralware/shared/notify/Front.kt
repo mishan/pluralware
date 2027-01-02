@@ -55,20 +55,24 @@ fun SwitchPayload.shownFront(): Front? = Front(
 /**
  * With what [friend] may see of the [fronters] named to them: only what PluralKit shows everyone,
  * and no avatar its [shownFront] wouldn't show. A Discord avatar's address holds its account's ID,
- * which leads to the system. What won't fit in a push of the usual size is left out, so its size
- * tells whoever carries it nothing.
+ * which leads to the system, as any PluralKit ID does: those go only to a friend given links, and
+ * not for a member PluralKit keeps off its lists. What won't fit in a push of the usual size is
+ * left out, so its size tells whoever carries it nothing.
  */
-internal fun SwitchPayload.detailed(friend: Friend.Private, fronters: List<Member>, sharedMemberUuids: Set<String>): SwitchPayload {
-    if (!friend.details) return this
-    val named = fronters.filter { it.uuid in sharedMemberUuids }.map { member ->
+internal fun SwitchPayload.detailed(friend: Friend.Private, fronters: List<Member>, config: SharingConfig): SwitchPayload {
+    if (!friend.details && !friend.links) return this
+    val named = fronters.filter { it.uuid in config.sharedMemberUuids }.map { member ->
+        fun <T> T.ifPublic(part: MemberPrivacy, wanted: Boolean) = takeIf { wanted && part in member.publicParts }
         Fronter(
             name = member.displayLabel,
-            pronouns = member.pronouns?.takeIf { MemberPrivacy.Pronouns in member.publicParts },
-            color = member.color,
-            avatar = member.avatarUrl?.takeIf { MemberPrivacy.Avatar in member.publicParts && it.startsWith(AVATARS) },
+            pronouns = member.pronouns.ifPublic(MemberPrivacy.Pronouns, friend.details),
+            color = member.color.takeIf { friend.details },
+            avatar = member.avatarUrl.ifPublic(MemberPrivacy.Avatar, friend.details)?.takeIf { it.startsWith(AVATARS) },
+            pk = member.id.ifPublic(MemberPrivacy.Visibility, friend.links),
         )
     }
-    if (named.isEmpty()) return this
-    val full = copy(front = named, more = named.size < fronters.size)
-    return listOf(full, full.copy(front = named.map { it.copy(avatar = null) })).firstOrNull { it.toBytes().size <= WebPushCrypto.USUAL_ROOM } ?: this
+    val bare = copy(pk = config.systemId.takeIf { friend.links })
+    val full = bare.copy(front = named, more = named.isNotEmpty() && named.size < fronters.size)
+    return listOf(full, full.copy(front = named.map { it.copy(avatar = null) }), bare)
+        .firstOrNull { it.toBytes().size <= WebPushCrypto.USUAL_ROOM } ?: this
 }

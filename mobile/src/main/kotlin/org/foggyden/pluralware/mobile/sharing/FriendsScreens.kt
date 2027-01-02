@@ -80,6 +80,7 @@ internal data class FriendActions(
     val newCode: (String) -> Boolean = { false },
     val history: (Boolean) -> Unit = {},
     val details: (Boolean) -> Unit = {},
+    val links: (Boolean) -> Unit = {},
     val rename: (String) -> Unit = {},
     val remove: () -> Unit = {},
 )
@@ -154,7 +155,18 @@ internal fun FriendContent(
                     ) {
                         Switch(checked = friend.details, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
                     }
+                    SettingsRow(
+                        "Link to PluralKit",
+                        second = "Adds links to your system and the members you share with them.",
+                        modifier = Modifier.toggleable(value = friend.links, role = Role.Switch, onValueChange = actions.links),
+                    ) {
+                        Switch(checked = friend.links, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
+                    }
                 }
+                Hint(
+                    "With a link, they can see everything you've left public in PluralKit. That can include your member list " +
+                        "and who's fronting, even members shown here as \"someone\". Turning it off can't take back a link they've had.",
+                )
                 Hint(
                     if (relaySends) {
                         "Your relay sends your switches without these. Only corrections, which your phone sends, have them."
