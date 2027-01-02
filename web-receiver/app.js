@@ -171,6 +171,69 @@ function dayName(day) {
   return sameDay(day, yesterday) ? 'Yesterday' : new Date(day).toLocaleDateString([], { dateStyle: 'medium' });
 }
 
+/** A fronter's avatar, ringed in their color, over their initial; without a fronter, someone not named. */
+function face(fronter, i) {
+  const el = document.createElement('span');
+  el.className = fronter ? 'face' : 'face nobody';
+  el.ariaHidden = 'true';
+  // A redraw never turns one face into another: the old picture would stay until the new one loads.
+  el.dataset.key = JSON.stringify([i, fronter?.name, fronter?.color, fronter?.avatar]);
+  if (!fronter) return el;
+  // Not an attribute, which the page's own rules refuse.
+  if (fronter.color) el.style.setProperty('--member', `#${fronter.color}`);
+  el.textContent = [...fronter.name.trim()][0]?.toUpperCase() ?? '';
+  if (fronter.avatar) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.onerror = () => img.remove();
+    img.src = fronter.avatar;
+    el.append(img);
+  }
+  return el;
+}
+
+function profileLink(kind, pk, text, label) {
+  const a = document.createElement('a');
+  a.className = 'profile';
+  a.href = `https://dash.pluralkit.me/profile/${kind}/${pk}`;
+  a.target = '_blank';
+  a.rel = 'noreferrer';
+  a.textContent = text;
+  if (label) a.ariaLabel = label;
+  return a;
+}
+
+/** Everyone a system named, a row each. */
+function frontRows({ named, more }) {
+  const list = document.createElement('ul');
+  list.className = 'front';
+  list.append(...[...named, ...(more ? [null] : [])].map((fronter, i) => {
+    const row = document.createElement('li');
+    const who = document.createElement('span');
+    const name = document.createElement('strong');
+    name.textContent = fronter?.name ?? 'Someone else';
+    who.append(name);
+    if (fronter?.pronouns) {
+      const pronouns = document.createElement('span');
+      pronouns.className = 'soft';
+      pronouns.textContent = fronter.pronouns;
+      who.append(pronouns);
+    }
+    row.append(face(fronter, i), who);
+    if (fronter?.pk) row.append(profileLink('m', fronter.pk, 'PluralKit', `${fronter.name} in PluralKit`));
+    return row;
+  }));
+  return list;
+}
+
+/** The first few faces, for beside the words. */
+function smallFaces({ named, more }) {
+  const el = document.createElement('div');
+  el.className = 'faces';
+  el.append(...[...named, ...(more ? [null] : [])].slice(0, 3).map(face));
+  return el;
+}
+
 /** What a system last said, or the step that's in the way, with its button. */
 function card(f, link) {
   const { headline, detail, action } = STEPS[f.step];
@@ -182,6 +245,12 @@ function card(f, link) {
   if (link) system.href = `#system=${f.id}`;
   else system.remove();
   at('.headline').textContent = headline ?? f.lastText ?? 'Connected. Waiting for their first switch.';
+  const front = f.step === 'live' && f.front?.named.length > 0 ? f.front : null;
+  if (front && link) {
+    el.classList.add('pictured');
+    // Last, so the rest stay where they were, and keep the focus.
+    el.append(smallFaces(front));
+  } else if (front) at('.headline').replaceWith(frontRows(front));
   const since = Date.parse(f.lastSwitchedAt);
   if (Number.isNaN(since)) at('.since').remove();
   else if (f.step === 'live') at('.since').textContent = `Since ${timeOn(since, Date.now())}, ${ago(since, Date.now())}`;
@@ -208,7 +277,8 @@ function fill(parent, nodes) {
     const key = node.dataset?.key;
     let old = parent.childNodes[i];
     if (old && old.dataset?.key !== key) {
-      const same = [...parent.childNodes].find((child) => child.dataset?.key === key) ?? node;
+      // Those before it are done: one with no key is never looked for among them.
+      const same = [...parent.childNodes].slice(i).find((child) => child.dataset?.key === key) ?? node;
       const focused = document.activeElement;
       parent.insertBefore(same, old);
       // Moving it takes the focus away.
@@ -315,6 +385,8 @@ async function render() {
 
   if (system) {
     fill($('system-status'), [card(system, false)]);
+    const pk = system.step === 'live' && system.front?.pk;
+    fill($('system-profile'), pk ? [profileLink('s', pk, 'View system in PluralKit')] : []);
     $('resend').hidden = system.step !== 'live';
     $('resend').onclick = () => attempt($('resend'), () => sendCode(system));
     $('unfollow').onclick = () => attempt($('unfollow'), async () => {

@@ -28,9 +28,9 @@ internal val Follow.step: FollowStep
         else -> FollowStep.Live
     }
 
-/** What a followed system last said, or the step that's in the way, with its button. */
+/** What a followed system last said, or the step that's in the way, with its button. [rows]: each fronter on a row, not in words. */
 @Composable
-internal fun FollowStatus(follow: Follow, onSendCode: () -> Unit, onRetry: () -> Unit) {
+internal fun FollowStatus(follow: Follow, onSendCode: () -> Unit, onRetry: () -> Unit, rows: Boolean = false) {
     val step = follow.step
     val headline = when (step) {
         FollowStep.Stopped -> "Stopped receiving"
@@ -51,7 +51,8 @@ internal fun FollowStatus(follow: Follow, onSendCode: () -> Unit, onRetry: () ->
     }
     val broken = step == FollowStep.Stopped || step == FollowStep.Failed || step == FollowStep.CodeChanged
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(headline, style = MaterialTheme.typography.titleMedium)
+        val front = follow.front?.takeIf { rows && step == FollowStep.Live && it.named.isNotEmpty() }
+        if (front != null) FrontRows(front) else Text(headline, style = MaterialTheme.typography.titleMedium)
         follow.lastSwitchedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let {
             Text(
                 "Last update " + it.relativeTo(LocalClock.current.instant()),

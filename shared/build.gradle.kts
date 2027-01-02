@@ -72,4 +72,7 @@ tasks.withType<Test>().configureEach {
     // By content, not where the checkout is, so the build cache still serves other checkouts.
     inputs.file(fixtures).withPathSensitivity(PathSensitivity.NONE).withPropertyName("announcementFixtures")
     jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Dpluralware.announcementFixtures=${fixtures.absolutePath}") }
+    val fronts = rootProject.file("web-receiver/test/fixtures/fronts.json")
+    inputs.file(fronts).withPathSensitivity(PathSensitivity.NONE).withPropertyName("frontFixtures")
+    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Dpluralware.frontFixtures=${fronts.absolutePath}") }
 }

@@ -6,6 +6,8 @@ import kotlinx.coroutines.runBlocking
 import org.foggyden.pluralware.shared.notify.EncryptedFollowingStore
 import org.foggyden.pluralware.shared.notify.Follow
 import org.foggyden.pluralware.shared.notify.FollowEvent
+import org.foggyden.pluralware.shared.notify.Front
+import org.foggyden.pluralware.shared.notify.Fronter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -184,5 +186,35 @@ class FollowingStoreTest {
 
         assertEquals(listOf(FollowStep.CodeChanged, FollowStep.SendCode, FollowStep.CodeChanged), store.follows.value.map { it.step })
         assertEquals(listOf("Alex is fronting"), texts("heard"))
+    }
+
+    @Test
+    fun `the faces shown are always those of the words shown`() = runBlocking {
+        fun front(who: String) = Front(listOf(Fronter(who, pk = "abcde")), pk = "exmpl")
+        val alex = event("Alex is fronting", 10, 1)
+        val pushes = listOf(
+            alex to front("Alex"),
+            null to null,
+            event("Bea is fronting", 12, 2) to front("Bea"),
+            // Held up, and told again.
+            event("Cam is fronting", 11, 3) to front("Cam"),
+            alex to front("Alex"),
+            event("Correction: Dee is fronting", 9, 4) to front("Dee"),
+            // From a sender that shares only words.
+            event("Eli is fronting", 13, 5) to null,
+            event("Fay is fronting", 14, 6) to front("Fay"),
+            event("Switched out", 15, 7) to null,
+        )
+        for (history in listOf(true, false)) {
+            val id = "history-$history"
+            following(id)
+            val told = pushes.mapNotNull { (event, front) -> event?.let { it.text to front } }.toMap()
+            for ((event, front) in pushes) {
+                store.received(id, event, history, front)
+                val follow = EncryptedFollowingStore(prefs).follows.value.single { it.instance == id }
+                assertEquals("after ${event?.text}", told[follow.lastText], follow.front)
+            }
+            assertEquals("Switched out", store.follows.value.single { it.instance == id }.lastText)
+        }
     }
 }

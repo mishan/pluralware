@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const f = createRequire(import.meta.url)('../follows.js');
@@ -128,5 +129,41 @@ test('times read as they do in the apps', () => {
   const now = Date.now();
   for (const [minutes, text] of [[0, 'just now'], [26, '26m ago'], [180, '3h ago'], [2880, '2d ago'], [20160, '2w ago']]) {
     assert.equal(f.ago(now - minutes * 60000, now), text);
+  }
+});
+
+// Shared with FrontTest.kt.
+const fronts = JSON.parse(readFileSync(new URL('./fixtures/fronts.json', import.meta.url)));
+
+test('only what a payload should hold of a front is shown', () => {
+  for (const { case: name, payload, shown } of fronts) {
+    const plain = (front) => JSON.parse(JSON.stringify(front ?? null));
+    assert.deepEqual(plain(f.shownFront(payload)), shown && { more: false, ...shown }, name);
+  }
+});
+
+test('the faces shown are always those of the words shown', () => {
+  const front = (who) => ({ front: [{ name: who, pk: 'abcde' }], pk: 'exmpl' });
+  const pushes = [
+    says('Alex is fronting', 10, front('Alex')),
+    says('Test from PluralWare.', 11, { test: true }),
+    says('Bea is fronting', 12, front('Bea')),
+    // Held up, and told again.
+    says('Cam is fronting', 11, front('Cam')),
+    says('Alex is fronting', 10, front('Alex')),
+    says('Correction: Dee is fronting', 9, { id: 'a', ...front('Dee') }),
+    // From a sender that shares only words.
+    says('Eli is fronting', 13),
+    says('Fay is fronting', 14, front('Fay')),
+    says('Switched out', 15),
+  ];
+  for (const history of [true, false]) {
+    let follow = { system: 'Sample' };
+    for (const push of pushes) {
+      follow = f.receive(follow, { ...push, history }, 0).follow;
+      const told = pushes.find((p) => p.text === follow.lastText);
+      assert.equal(follow.front?.named[0].name, told.front?.[0].name, push.text);
+    }
+    assert.equal(follow.lastText, 'Switched out');
   }
 });

@@ -4,6 +4,8 @@ import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.foggyden.pluralware.shared.model.Switch
 import org.foggyden.pluralware.shared.ui.listOfNames
 
@@ -67,6 +69,11 @@ data class SwitchPayload(
     val id: String? = null,
     /** False asks the receiver to keep only the latest switch. One from before this, or that won't, keeps them all. */
     val history: Boolean = true,
+    /** Who [text] names, with what this friend may see of them. [shownFront] is what to show. */
+    val front: List<Fronter> = emptyList(),
+    val more: Boolean = false,
+    /** The system's short PluralKit ID. */
+    val pk: String? = null,
 ) {
     fun toBytes(): ByteArray = json.encodeToString(serializer(), this).toByteArray()
 
@@ -94,7 +101,11 @@ data class SwitchPayload(
             id = UUID.randomUUID().toString(),
         )
 
-        fun fromBytes(bytes: ByteArray): SwitchPayload? =
-            runCatching { json.decodeFromString(serializer(), String(bytes)) }.getOrNull()
+        /** With a front that won't read, still its words. */
+        fun fromBytes(bytes: ByteArray): SwitchPayload? = runCatching {
+            val sent = json.parseToJsonElement(String(bytes)).jsonObject
+            runCatching { json.decodeFromJsonElement(serializer(), sent) }
+                .getOrElse { json.decodeFromJsonElement(serializer(), JsonObject(sent - setOf("front", "more", "pk"))) }
+        }.getOrNull()
     }
 }

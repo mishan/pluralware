@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <!-- Everything is local; nothing is fetched from, or sent to, anywhere but the push service. -->
+  <!-- Everything is local; nothing is fetched from, or sent to, anywhere but the push service, and avatars from PluralKit. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.pluralkit.me; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#fff8f4" media="(prefers-color-scheme: light)">
@@ -49,6 +49,7 @@
 
     <section id="system" hidden>
       <div id="system-status"></div>
+      <div id="system-profile"></div>
       <div class="links">
         <button id="resend" class="link" type="button">Resend follow code</button>
         <button id="unfollow" class="link" type="button">Unfollow</button>
@@ -100,7 +101,8 @@
   <footer>
     <p>
       Messages are end-to-end encrypted: only this browser can read them. Nothing leaves it except
-      your follow code, and only when you send it.
+      your follow code, and only when you send it. If a system shares pictures, they load from
+      PluralKit's server.
       <a href="https://github.com/mishan/pluralware" rel="noreferrer">Source</a>
     </p>
   </footer>

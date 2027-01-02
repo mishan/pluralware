@@ -7,6 +7,7 @@ import org.foggyden.pluralware.shared.notify.FollowCode
 import org.foggyden.pluralware.shared.notify.FollowingStore
 import org.foggyden.pluralware.shared.notify.SwitchPayload
 import org.foggyden.pluralware.shared.notify.followEvent
+import org.foggyden.pluralware.shared.notify.shownFront
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.data.PushEndpoint
@@ -55,7 +56,7 @@ open class FollowPushService : PushService() {
         if (store.follows.value.none { it.instance == instance }) return@runBlocking
         // A test isn't a switch: it's shown, not kept.
         val event = payload.followEvent(System.currentTimeMillis())
-        if (store.received(instance, event, payload.history)) FollowNotifications.show(applicationContext, instance, payload)
+        if (store.received(instance, event, payload.history, payload.shownFront())) FollowNotifications.show(applicationContext, instance, payload)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) = runBlocking(Dispatchers.IO) {
