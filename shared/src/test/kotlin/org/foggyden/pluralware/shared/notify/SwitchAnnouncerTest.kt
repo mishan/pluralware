@@ -86,7 +86,7 @@ class SwitchAnnouncerTest {
 
         store.set(config.copy(friends = listOf(rue)))
         assertEquals(emptyMap<String, String>(), store.failuresFlow.value)
-        store.recordFailures(mapOf("s1" to "HTTP 500"), emptySet())
+        store.recordSends(mapOf("s1" to "HTTP 500"), emptySet())
         assertEquals(emptyMap<String, String>(), store.failuresFlow.value)
     }
 
@@ -235,5 +235,84 @@ class SwitchAnnouncerTest {
 
         assertTrue(changed)
         assertEquals(mapOf("s2" to now), store.goneFlow.value)
+    }
+
+    @Test
+    fun `what was sent is kept for friends it reached, and goes when they do`() = runTest {
+        val store = InMemorySharingStore(config)
+        coEvery { sharer.announce(any(), any(), any()) } returns
+            mapOf(kit to SendOutcome.Delivered, rue to SendOutcome.Failed("HTTP 500"))
+        SwitchAnnouncer.announce(store, sharer, switch, now)
+        val told = SwitchAnnouncement.text(switch, config.sharedMemberUuids)
+        assertEquals(mapOf("s1" to LastSent(told, now)), store.lastSentFlow.value)
+
+        coEvery { sharer.announceCorrection(any(), any(), any(), any()) } returns
+            mapOf(kit to SendOutcome.Gone, rue to SendOutcome.Delivered)
+        SwitchAnnouncer.correct(store, sharer, switch, null, now + 1)
+        val corrected = SwitchAnnouncement.correction(null, config.sharedMemberUuids)
+        assertEquals(mapOf("s1" to LastSent(told, now), "s2" to LastSent(corrected, now + 1)), store.lastSentFlow.value)
+
+        store.set(config.copy(friends = listOf(rue)))
+        assertEquals(setOf("s2"), store.lastSentFlow.value.keys)
+        store.clear()
+        assertEquals(emptyMap<String, LastSent>(), store.lastSentFlow.value)
+    }
+
+    @Test
+    fun `a test clears a friend's marks if it arrives, marks them if they're gone, and is never kept`() = runTest {
+        val cases = listOf(
+            SendOutcome.Delivered to Marks(own = emptySet(), peer = emptySet(), failed = emptySet()),
+            SendOutcome.Gone to Marks(own = setOf("s1"), peer = setOf("s1"), failed = setOf("s1")),
+            SendOutcome.Failed("HTTP 418") to Marks(own = emptySet(), peer = setOf("s1"), failed = setOf("s1")),
+        )
+        for ((outcome, expected) in cases) {
+            val store = InMemorySharingStore(config)
+            if (outcome == SendOutcome.Delivered) store.markGone(setOf("s1"), 1)
+            store.setPeerGone(mapOf("s1" to 1L))
+            store.recordSends(mapOf("s1" to "HTTP 500"), emptySet())
+            coEvery { sharer.test(any(), any(), any()) } returns outcome
+
+            assertEquals(outcome, SwitchAnnouncer.test(store, sharer, "s1", now))
+
+            val marks = Marks(store.goneFlow.value.keys, store.peerGoneFlow.value.keys, store.failuresFlow.value.keys)
+            assertEquals("$outcome", expected, marks)
+            val kept = if (outcome == SendOutcome.Delivered) null else "HTTP 500"
+            assertEquals("a test's own failure isn't kept", kept, store.failuresFlow.value["s1"])
+            assertEquals(emptyMap<String, LastSent>(), store.lastSentFlow.value)
+        }
+    }
+
+    private data class Marks(val own: Set<String>, val peer: Set<String>, val failed: Set<String>)
+
+    @Test
+    fun `a test waits for a switch still being sent`() = runTest {
+        val store = InMemorySharingStore(config)
+        val announcing = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val order = mutableListOf<String>()
+        coEvery { sharer.announce(any(), any(), any()) } coAnswers {
+            announcing.await()
+            order += "announced"
+            emptyMap()
+        }
+        coEvery { sharer.test(any(), any(), any()) } coAnswers {
+            order += "tested"
+            SendOutcome.Delivered
+        }
+
+        val first = launch { SwitchAnnouncer.announce(store, sharer, switch, now) }
+        testScheduler.runCurrent()
+        val second = launch { SwitchAnnouncer.test(store, sharer, "s1", now) }
+        testScheduler.runCurrent()
+        announcing.complete(Unit)
+        first.join()
+        second.join()
+
+        assertEquals(listOf("announced", "tested"), order)
+    }
+
+    @Test
+    fun `testing someone who's no longer a friend sends nothing`() = runTest {
+        assertEquals(null, SwitchAnnouncer.test(InMemorySharingStore(config), sharer, "nobody", now))
+        coVerify(exactly = 0) { sharer.test(any(), any(), any()) }
     }
 }

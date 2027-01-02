@@ -13,10 +13,13 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Clock
 import java.time.ZoneOffset
 import org.foggyden.pluralware.mobile.ui.LocalClock
-import org.foggyden.pluralware.mobile.ui.screens.FrontersContent
 import org.foggyden.pluralware.mobile.ui.screens.HistoryContent
+import org.foggyden.pluralware.mobile.ui.screens.HomeActions
+import org.foggyden.pluralware.mobile.ui.screens.HomeContent
 import org.foggyden.pluralware.mobile.ui.screens.PickerContent
+import org.foggyden.pluralware.mobile.ui.screens.YourSystem
 import org.foggyden.pluralware.mobile.ui.theme.PluralWareTheme
+import org.foggyden.pluralware.shared.notify.Follow
 import org.foggyden.pluralware.shared.preview.PreviewData
 import org.foggyden.pluralware.shared.ui.state.FronterStreak
 import org.foggyden.pluralware.shared.ui.state.FrontersState
@@ -74,7 +77,14 @@ class ReadmeScreenshots {
         ),
     )
 
-    @Test fun home() = shot("phone-home") { FrontersContent(home, {}, {}, {}, {}, {}, {}, {}) }
+    private val follows = listOf(
+        Follow(
+            "a", "The Orchard", vapid = "", myName = "", followCode = "code",
+            lastText = "Wren is fronting", lastSwitchedAt = PreviewData.anchor.minusSeconds(3 * 3600).toString(),
+        ),
+    )
+
+    @Test fun home() = shot("phone-home") { HomeContent(YourSystem.Connected(home), follows, notificationsOn = true, HomeActions()) }
 
     @Test fun picker() = shot("phone-picker") {
         PickerContent(
@@ -82,6 +92,8 @@ class ReadmeScreenshots {
                 members = UiState.Content(m),
                 selectedUuids = listOf(m[3].uuid, m[0].uuid),
                 seeded = true,
+                fronting = PreviewData.currentSwitch.members.map { it.uuid },
+                recent = listOf(m[1].uuid, m[2].uuid),
             ),
             onBack = {}, onToggle = {}, onDeselectAll = {}, onConfirm = {}, onRetry = {}, onSignOut = {},
         )

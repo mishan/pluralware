@@ -5,10 +5,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.foggyden.pluralware.mobile.AppGraph
 import org.foggyden.pluralware.mobile.watch.WatchLink
 import org.foggyden.pluralware.mobile.watch.WatchState
@@ -48,6 +50,16 @@ class SettingsViewModel(
         viewModelScope.launch {
             settingsStore.setRefreshInterval(interval)
             watchLink.settingsChanged()
+        }
+    }
+
+    fun setHideNames(hide: Boolean) {
+        viewModelScope.launch {
+            // Leaving the screen mustn't have it saved here and never sent.
+            withContext(NonCancellable) {
+                settingsStore.setHideNames(hide)
+                watchLink.settingsChanged()
+            }
         }
     }
 

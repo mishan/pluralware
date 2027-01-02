@@ -153,6 +153,10 @@ dependencies {
     testDebugImplementation(libs.robolectric)
     testDebugImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // Draws the tile. Its resources have to be in the app for a test to use it; Guava doesn't,
+    // and there it would take ListenableFuture away from the app's own code.
+    debugImplementation(libs.androidx.wear.tiles.renderer) { exclude(group = "com.google.guava", module = "guava") }
+    testDebugImplementation(libs.guava)
     // README screenshots (see tools/screenshots.sh).
     testDebugImplementation(libs.roborazzi)
     testDebugImplementation(libs.roborazzi.compose)

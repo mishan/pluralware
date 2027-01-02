@@ -18,7 +18,7 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * Everything the watch needs to tell friends about a switch. The phone owns it
- * (the sharing screen edits it) and hands a copy to the watch, which sends.
+ * (Settings edits it) and hands a copy to the watch, which sends.
  * See docs/notifications-design.md.
  *
  * It holds secrets — the VAPID private key, friends' follow codes, the ntfy
@@ -99,6 +99,12 @@ sealed interface Friend {
         val webhookId: String,
         val webhookToken: String,
     ) : Friend
+
+    fun withId(id: String): Friend = when (this) {
+        is Private -> copy(id = id)
+        is Simple -> copy(id = id)
+        is Discord -> copy(id = id)
+    }
 
     companion object {
         fun newId(): String = UUID.randomUUID().toString()

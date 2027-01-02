@@ -2,6 +2,7 @@ package org.foggyden.pluralware.shared.notify
 
 import android.content.Context
 import android.util.Log
+import java.time.Instant
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,16 @@ class SwitchAnnouncer(
     fun onFrontCorrected(context: Context, before: Switch?, front: Switch?) =
         launch(context) { store -> correct(store, sharer, before, front, System.currentTimeMillis()) }
 
+    /** Sends one friend a test message; see [Companion.test]. */
+    suspend fun test(context: Context, friendId: String): SendOutcome? {
+        val appContext = context.applicationContext
+        val store = EncryptedSharingStore.get(appContext)
+        val before = store.goneFlow.value
+        val outcome = test(store, sharer, friendId, System.currentTimeMillis())
+        if (store.goneFlow.value != before) runCatching { onGoneChanged(appContext, store.goneFlow.value) }
+        return outcome
+    }
+
     private fun launch(context: Context, send: suspend (SharingStore) -> Boolean) {
         val appContext = context.applicationContext
         scope.launch {
@@ -66,7 +77,9 @@ class SwitchAnnouncer(
             val shared = store.configFlow.value.sharedMemberUuids
             if (before != null && SwitchAnnouncement.text(before, shared) == SwitchAnnouncement.textOf(front, shared)) return false
             // Even with the relay on: it only hears of new switches, never fixes.
-            return record(store, now) { config, skip -> sharer.announceCorrection(config, front, skip) }
+            return record(store, now, { SwitchAnnouncement.correction(front, it.sharedMemberUuids) }) { config, skip ->
+                sharer.announceCorrection(config, front, skip)
+            }
         }
 
         /**
@@ -80,7 +93,7 @@ class SwitchAnnouncer(
             switch: Switch,
             now: Long,
         ): Boolean {
-            return record(store, now) { config, skip ->
+            return record(store, now, { SwitchAnnouncement.text(switch, it.sharedMemberUuids) }) { config, skip ->
                 // With the relay on, it tells friends about every switch, this one included.
                 // Read once it's this send's turn: the relay may have taken over meanwhile.
                 if (config.appSends) sharer.announce(config, switch, skipFriendIds = skip) else emptyMap()
@@ -90,9 +103,37 @@ class SwitchAnnouncer(
         // One send at a time, retries included, so a correction can't land before the mistake it corrects.
         private val sending = Mutex()
 
+        /**
+         * Sends a friend a test message, and returns how it went; null if
+         * they're no longer a friend. It isn't a switch, so it's not kept as
+         * the last one sent, and a failure isn't kept either.
+         */
+        suspend fun test(
+            store: SharingStore,
+            sharer: SwitchSharer,
+            friendId: String,
+            now: Long,
+        ): SendOutcome? = sending.withLock {
+            val config = store.configFlow.value
+            val friend = config.friends.firstOrNull { it.id == friendId } ?: return@withLock null
+            val outcome = sharer.test(config, friend, Instant.ofEpochMilli(now))
+            when (outcome) {
+                SendOutcome.Delivered -> {
+                    store.clearGone(setOf(friendId))
+                    // Or this device would go on skipping them on the other's word.
+                    store.setPeerGone(store.peerGoneFlow.value - friendId)
+                    store.recordSends(emptyMap(), setOf(friendId))
+                }
+                SendOutcome.Gone -> store.markGone(setOf(friendId), now)
+                is SendOutcome.Failed -> Unit
+            }
+            outcome
+        }
+
         private suspend fun record(
             store: SharingStore,
             now: Long,
+            text: (SharingConfig) -> String,
             send: suspend (SharingConfig, Set<String>) -> Map<Friend, SendOutcome>,
         ): Boolean = sending.withLock {
             val config = store.configFlow.value
@@ -113,7 +154,11 @@ class SwitchAnnouncer(
             val failed = outcomes.entries.filter { it.value is SendOutcome.Failed }
                 .associate { (friend, outcome) -> friend.id to (outcome as SendOutcome.Failed).reason }
             val settled = outcomes.filterValues { it !is SendOutcome.Failed }.keys.mapTo(HashSet()) { it.id }
-            if (failed.isNotEmpty() || settled.any { it in store.failuresFlow.value }) store.recordFailures(failed, settled)
+            val sent = outcomes.filterValues { it == SendOutcome.Delivered }.keys
+                .associate { it.id to LastSent(text(config), now) }
+            if (failed.isNotEmpty() || sent.isNotEmpty() || settled.any { it in store.failuresFlow.value }) {
+                store.recordSends(failed, settled, sent)
+            }
             store.goneFlow.value != before
         }
     }

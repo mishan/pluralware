@@ -8,14 +8,15 @@ watch is optional: the phone app does everything on its own, and lets friends
 know when you switch.
 
 <p align="center">
-  <img src="docs/screenshots/phone-home.png" width="200" alt="The phone's home screen: Alex and Dani fronting, for 2 and 5 hours">
+  <img src="docs/screenshots/phone-home.png" width="200" alt="The phone's home screen: Alex and Dani fronting, for 2 and 5 hours, and below them a followed system where Wren is fronting">
   <img src="docs/screenshots/phone-picker.png" width="200" alt="Choosing fronters on the phone: Dani first, then Alex, with Deselect all at the top and Confirm switch at the bottom">
   <img src="docs/screenshots/phone-history.png" width="200" alt="Recent switches on the phone, with how long ago and when">
 </p>
 <p align="center">
-  <img src="docs/screenshots/watch-home.png" width="170" alt="The watch's home screen: Alex and Dani currently fronting, since 2 hours ago">
+  <img src="docs/screenshots/watch-home.png" width="170" alt="The watch's home screen: Alex and Dani fronting, for 2 and 5 hours, above a Switch button">
   <img src="docs/screenshots/watch-picker.png" width="170" alt="Choosing fronters on the watch, with Deselect all above the members">
   <img src="docs/screenshots/watch-history.png" width="170" alt="Recent switches on the watch">
+  <img src="docs/screenshots/watch-tile.png" width="170" alt="The watch's tile: who's fronting, above a Switch button">
 </p>
 
 It's free, open source (AGPL-3.0) and early: it's being tested with plural
@@ -27,7 +28,7 @@ folks now. Bug reports and ideas are welcome in
 **On your phone, and on your watch if you have one**
 
 - See who's fronting and for how long.
-- Change fronters: pick one or more members, or switch out.
+- Switch: pick one or more members, or switch out.
 - Browse recent switches.
 
 **On your watch**
@@ -45,14 +46,15 @@ folks now. Bug reports and ideas are welcome in
 - **Share with friends**: when you switch, friends you choose get a
   notification. You decide which members may be named; anyone else shows up
   as "someone else".
-- **Following**: get notified when friends' systems switch.
+- **Follow friends' systems**: get notified when they switch, and look back at
+  what they told you. It needs no PluralKit account.
 
 ## What you need
 
 - An **Android phone** (Android 8.0 or later).
 - Optionally, a watch running **Wear OS 3 or later**, paired with that phone.
   iPhones can't pair with Wear OS watches.
-- A PluralKit system.
+- A PluralKit system, unless you're only following friends.
 
 ## Install
 
@@ -87,8 +89,8 @@ for checking the apps with a tool such as AppVerifier.
 
 1. Get your PluralKit token: in any channel the PluralKit bot can see, or in
    a DM with it, send `pk;token`. PluralKit DMs you the token.
-2. Open PluralWare on your phone, paste the token and tap **Connect**. It
-   shows your current fronters.
+2. Open PluralWare on your phone, tap **Connect**, paste the token and tap
+   **Connect** again. It shows your current fronters.
 3. If you have a watch, open PluralWare on it. The phone sent it your token,
    so it shows your fronters too.
 
@@ -102,8 +104,9 @@ from your phone.
 
 ## Letting friends know when you switch
 
-On your phone, open **Share with friends**, choose **Who may be named**, then
-add friends in one of three ways.
+On your phone, open **Settings** (the gear) and choose **Who may be named**.
+Then, back in Settings, open **Friends**, tap **Add a friend** and pick one of
+three ways.
 
 **Private (encrypted)**, recommended. Only your friend can read the
 notifications.
@@ -111,30 +114,30 @@ notifications.
 1. Tap **Invite a friend** and have them scan the QR code, or send them the
    link.
 2. They open it in a browser, which works on iPhones and computers too, or
-   paste it into **Following** in their own PluralWare.
-3. They send you back a **follow code**. Paste it under **Add a friend
-   (private)**.
+   tap **Follow someone** in their own PluralWare and paste it.
+3. They send you back a **follow code**. Under **Friends**, tap
+   **Enter a follow code** and paste it.
 
 **Simple (ntfy)**, for friends who already use the
-[ntfy](https://ntfy.sh) app. You enter an ntfy server and send your friend
+[ntfy](https://ntfy.sh) app. You pick **The ntfy app**, enter an ntfy server and send your friend
 the topic to subscribe to. Whoever runs that ntfy server can read the
 messages.
 
 **Discord channel**: each switch is posted to a channel. In Discord, make a
 webhook for the channel (channel settings, **Integrations**, **Webhooks**),
-copy its link, and paste it under **Add a Discord channel**. PluralWare posts
+copy its link, pick **A Discord channel** and paste it. PluralWare posts
 a test message first and adds the channel once Discord takes it. Discord and
 everyone in the channel can read the posts.
 
 By default, friends hear about switches you make **in PluralWare**, on your
 phone or your watch. To
 include switches made in Discord, on the dashboard or in other apps, you can
-host a small [relay](relay/README.md) and connect it under **Share with
-friends → Relay**. That takes some technical setup.
+host a small [relay](relay/README.md) and connect it under **Settings →
+Relay**. That takes some technical setup.
 
 ## Following friends
 
-**On Android**: open **Following** in PluralWare and paste your friend's
+**On Android**: tap **Follow someone** in PluralWare and paste your friend's
 invite. You need a push app to receive notifications; the
 [ntfy](https://ntfy.sh) app works. PluralWare gives you a follow code to
 send back to your friend.

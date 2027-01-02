@@ -27,7 +27,7 @@ data class Invite(
     /**
      * The invite as a link to the web receiver, with the invite in the
      * fragment, which browsers never send to the server. PluralWare's
-     * Following screen accepts the same link pasted in.
+     * Follow screen accepts the same link pasted in.
      */
     fun link(): String = "$WEB_RECEIVER#${encode()}"
 

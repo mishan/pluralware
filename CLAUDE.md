@@ -60,7 +60,8 @@ They're skipped unless `-Pscreenshots=DIR` is given, which `tools/screenshots.sh
 screens' clock stopped at `PreviewData.anchor`, so they come out the same, to the pixel, on every
 run. `screenshots.yml` renders them again on every PR and fails if any differs, uploading the new
 ones; **a UI change that shows in them must commit the new pictures** (from that artifact, or by
-running the script). The watch pictures are masked to a circle in the scene itself.
+running the script). `watch-tile.png` is also the tile's preview in `:wear`'s `drawable-nodpi`: the
+script copies it there, and by hand it needs copying too. The watch pictures are masked to a circle in the scene itself.
 
 `local.properties` (git-ignored) must point `sdk.dir` at an Android SDK. Source lives under
 `src/main/kotlin/`, not `src/main/java/`.
@@ -190,9 +191,13 @@ On a phone without Wear OS, `WatchLink.shareSwitch` tries once and then stays qu
 
 ### Phone UI
 
-`PhoneApp` mirrors the watch: signed out, a `NavHost` with **Connect** and **Following**; signed
-in, one keyed on the token, with a `Session` from the same `SessionHolder`, and routes `home`,
-`pick`, `history`, `settings`, `sharing`, `following`. The signed-out screens' ViewModels live in
+`PhoneApp` has one `NavHost`, keyed on the token, that starts at `home` for everyone: **Your
+system** (who's fronting, or an offer to connect), then **Systems you follow**
+(`docs/phone-ui-design.md`). `connect`, `follow`, `followed/{instance}`,
+`settings`, `settings/friends` (read-only) and `settings/relay` (old relays only) need no token;
+`pick`, `history`, `members` and the other `settings/...` screens are added with a token's
+`Session`, from the same `SessionHolder` as the watch's. The settings screens share one
+`SharingViewModel`, kept outside their nav entries so that leaving one can't cut a save short. The signed-out screens' ViewModels live in
 `SignedOutStore`, emptied on sign-in. `AppGraph` holds the process-wide pieces (stores, `WatchLink`,
 sign-out, the phone's `SwitchAnnouncer`). Each screen has a stateless `…Content` composable taking
 UI state, which is what previews and the UI tests render. The theme is PluralKit amber in
@@ -209,6 +214,8 @@ The `PluralKitRepository` is threaded down through composables manually (no DI f
 screen has a ViewModel constructed via an inner `Factory` that takes the repository; all screens
 have loading/error/empty states with retry. Theme is custom (PluralKit amber, AMOLED-black
 background); member colors render as a leading identity stripe on each chip; timestamps are relative.
+With the wrist down, `DimmingApp` shows only the time: from Wear OS 6 the app stays resumed on a dimmed
+screen. Anything in a window of its own (a `Dialog`) needs `HiddenWhenDimmed` too.
 
 `FrontersViewModel` walks switch history to compute each fronter's continuous-front "streak"; if
 history hits the fetch limit, the streak is marked truncated (`>` uncertainty marker).
@@ -253,7 +260,9 @@ what's built. In short:
   are recorded in its `SharingStore` and reported to the other device on
   `/pluralware/sharing-status`, which keeps them apart (`peerGoneFlow`) and skips them too. Each
   device reports only its own findings, so nothing echoes.
-- The phone's **Following** screen is the receiving side, through UnifiedPush (`FollowPushService`).
+- The phone's `following/` is the receiving side, through UnifiedPush (`FollowPushService`). Each
+  push goes into that system's history in `FollowingStore`. A follow whose registration is dropped
+  is kept, marked as stopped.
   `web-receiver/` is the same for browsers: static, no dependencies, published to GitHub Pages by
   `.github/workflows/pages.yml`. Test it with `node --test 'web-receiver/test/*.test.mjs'`.
 - `relay/` is the optional server that turns PluralKit's dispatch webhook into notifications

@@ -98,6 +98,9 @@ androidx-wear-tooling-preview = { group = "androidx.wear", name = "wear-tooling-
 
 # Tiles + complications + Data Layer.
 androidx-wear-tiles = { group = "androidx.wear.tiles", name = "tiles", version.ref = "wearTiles" }
+# For tests that draw the tile: the version its renderer asks for.
+guava = { group = "com.google.guava", name = "guava", version = "33.2.1-jre" }
+androidx-wear-tiles-renderer = { group = "androidx.wear.tiles", name = "tiles-renderer", version.ref = "wearTiles" }
 androidx-wear-tiles-material = { group = "androidx.wear.tiles", name = "tiles-material", version.ref = "wearTiles" }
 androidx-wear-protolayout = { group = "androidx.wear.protolayout", name = "protolayout", version.ref = "wearProtolayout" }
 androidx-wear-protolayout-material = { group = "androidx.wear.protolayout", name = "protolayout-material", version.ref = "wearProtolayout" }

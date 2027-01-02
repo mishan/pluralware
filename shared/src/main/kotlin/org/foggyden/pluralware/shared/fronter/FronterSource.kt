@@ -2,8 +2,10 @@ package org.foggyden.pluralware.shared.fronter
 
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.foggyden.pluralware.shared.api.PluralKitToken
 import org.foggyden.pluralware.shared.handoff.MemberSync
 import org.foggyden.pluralware.shared.handoff.SwitchSync
@@ -52,6 +54,8 @@ class FronterSource(
     private val repositoryFor: (PluralKitToken) -> PluralKitRepository,
     private val cache: LastFronterCache,
     private val wording: FronterWording,
+    /** Say how many are fronting, not who. Asked for each answer; the cache keeps the names. */
+    private val hideNames: suspend () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     suspend fun current(): FronterDisplay {
@@ -62,7 +66,9 @@ class FronterSource(
             return cached.toDisplay(lastKnown = false)
         }
         val expiriesBefore = expiries.get()
-        return when (val result = repositoryFor(token).refreshFronters()) {
+        val patience = if (cached != null && clock() < hurryUntil.get()) HURRIED_FETCH_MILLIS else Long.MAX_VALUE
+        return when (val result = withTimeoutOrNull(patience) { repositoryFor(token).refreshFronters() }) {
+            null -> cached?.toDisplay(lastKnown = true) ?: UNAVAILABLE
             is PkResult.Success -> {
                 val line = lineFor(result.value, token)
                 // Cache only if the token didn't change while we were fetching, nor the
@@ -139,6 +145,12 @@ class FronterSource(
         return true
     }
 
+    /**
+     * What the surfaces show mustn't stay for as long as a fetch can take to fail: for the next
+     * requests, a slow one is given up for the cached line.
+     */
+    fun hurry() = hurryUntil.set(clock() + HURRY_FOR_MILLIS)
+
     private fun lineFor(switch: Switch?, token: PluralKitToken) = LastFronter(
         text = FronterFormatter.body(switch),
         description = FronterFormatter.contentDescription(switch),
@@ -150,7 +162,11 @@ class FronterSource(
         switchMembersHash = switch?.let(SwitchSync::membersHash),
     )
 
-    private fun LastFronter.toDisplay(lastKnown: Boolean): FronterDisplay {
+    private suspend fun LastFronter.toDisplay(lastKnown: Boolean): FronterDisplay {
+        if (text.startsWith(FronterFormatter.FRONTING) && hideNames()) {
+            val count = FronterFormatter.count(names)
+            return copy(text = count, description = count, names = emptyList()).toDisplay(lastKnown)
+        }
         val since = switchAtEpochMillis?.let(Instant::ofEpochMilli)
         return if (lastKnown) {
             FronterDisplay(title = "Last known", text = text, description = "Last known. $description", since = since, names = names)
@@ -176,6 +192,13 @@ class FronterSource(
          * follows a switch.
          */
         const val FRESH_FOR_MILLIS = 5L * 60L * 1000L
+
+        // Process-wide, like the rest: the requests it's for make their own FronterSource.
+        private val hurryUntil = AtomicLong()
+
+        /** Long enough for the surfaces to ask. */
+        const val HURRY_FOR_MILLIS = 30_000L
+        private const val HURRIED_FETCH_MILLIS = 2_000L
 
         val UNAVAILABLE = FronterDisplay(
             title = FronterFormatter.TITLE,

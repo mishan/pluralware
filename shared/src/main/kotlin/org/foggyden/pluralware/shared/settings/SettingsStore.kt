@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 /**
@@ -21,6 +22,7 @@ interface SettingsStore {
     val settingsFlow: StateFlow<AppSettings>
     suspend fun getSettings(): AppSettings
     suspend fun setRefreshInterval(interval: RefreshInterval)
+    suspend fun setHideNames(hide: Boolean)
 }
 
 class InMemorySettingsStore(initial: AppSettings = AppSettings()) : SettingsStore {
@@ -29,6 +31,9 @@ class InMemorySettingsStore(initial: AppSettings = AppSettings()) : SettingsStor
     override suspend fun getSettings(): AppSettings = _flow.value
     override suspend fun setRefreshInterval(interval: RefreshInterval) {
         _flow.value = _flow.value.copy(refreshInterval = interval)
+    }
+    override suspend fun setHideNames(hide: Boolean) {
+        _flow.value = _flow.value.copy(hideNames = hide)
     }
 }
 
@@ -51,18 +56,29 @@ class LocalSettingsStore private constructor(appContext: Context) : SettingsStor
 
     override suspend fun setRefreshInterval(interval: RefreshInterval) = withContext(Dispatchers.IO) {
         prefs.edit().putInt(KEY_POLL_SECONDS, interval.seconds).apply()
-        _flow.value = _flow.value.copy(refreshInterval = interval)
+        _flow.update { it.copy(refreshInterval = interval) }
+    }
+
+    /** Whether [setHideNames] was ever called: until then, off is only a guess. */
+    val knowsHideNames: Boolean get() = prefs.contains(KEY_HIDE_NAMES)
+
+    override suspend fun setHideNames(hide: Boolean) = withContext(Dispatchers.IO) {
+        // commit(): the watch isn't told twice, and losing this would show names again.
+        prefs.edit().putBoolean(KEY_HIDE_NAMES, hide).commit()
+        _flow.update { it.copy(hideNames = hide) }
     }
 
     private fun SharedPreferences.read(): AppSettings = AppSettings(
         refreshInterval = RefreshInterval.fromSeconds(
             getInt(KEY_POLL_SECONDS, RefreshInterval.DEFAULT.seconds),
         ),
+        hideNames = getBoolean(KEY_HIDE_NAMES, false),
     )
 
     companion object {
         private const val PREFS_FILE = "pluralware_settings"
         private const val KEY_POLL_SECONDS = "poll_interval_seconds"
+        private const val KEY_HIDE_NAMES = "hide_names"
 
         @Volatile private var instance: LocalSettingsStore? = null
 

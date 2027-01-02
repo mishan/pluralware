@@ -1,5 +1,6 @@
 package org.foggyden.pluralware.shared.ui.state
 
+import java.io.IOException
 import java.time.Instant
 import org.foggyden.pluralware.shared.api.PluralKitHttpException
 import org.foggyden.pluralware.shared.model.Member
@@ -27,7 +28,9 @@ private fun Throwable.userMessage(fallback: String): String {
         http?.isUnauthorized == true ->
             "PluralKit no longer accepts this token. Sign out, then connect again."
         http?.isRateLimited == true -> "PluralKit is busy. Try again in a minute."
-        else -> message ?: fallback
+        this is IOException -> "Couldn't reach PluralKit. Check your connection and try again."
+        http != null && http.statusCode >= 500 -> "PluralKit is having trouble. Try again in a minute."
+        else -> http?.reason?.takeIf { it.isNotBlank() } ?: fallback
     }
 }
 
@@ -40,6 +43,8 @@ data class FrontersState(
     val streaks: Map<String, FronterStreak> = emptyMap(),
     /** True while a background/manual refresh is in flight over existing content. */
     val refreshing: Boolean = false,
+    /** The last refresh didn't work, so what's shown may be old. */
+    val refreshFailed: Boolean = false,
 )
 
 /**
@@ -59,6 +64,9 @@ data class FronterStreak(
     val truncated: Boolean = false,
 )
 
+/** The picker's groups of members, in the order they're listed. */
+enum class MemberGroup { Fronting, Recent, Others }
+
 /** Member-picker has a richer state: content + the user's working selection. */
 data class PickerState(
     val members: UiState<List<Member>> = UiState.Loading,
@@ -73,4 +81,30 @@ data class PickerState(
     val seeded: Boolean = false,
     /** Set briefly after a successful switch so the screen can flash confirmation before navigating away. */
     val confirmed: Boolean = false,
-)
+    /** A confirmed switch can still be undone; nothing has been sent. */
+    val canUndo: Boolean = false,
+    /** Who was picked for a save that didn't get through and can be tried again; null when there's none. */
+    val unsent: List<Member>? = null,
+    /**
+     * Who was fronting (or in the switch being changed) as the picker opened, and who else was
+     * recently. Not who's picked: rows mustn't move under a finger.
+     */
+    val fronting: List<String> = emptyList(),
+    val recent: List<String> = emptyList(),
+) {
+    /** The members in the order to list them; a group with nobody in it is left out. */
+    val groups: Map<MemberGroup, List<Member>>
+        get() {
+            val all = (members as? UiState.Content)?.value.orEmpty()
+            val byUuid = all.associateBy { it.uuid }
+            return mapOf(
+                MemberGroup.Fronting to fronting.mapNotNull(byUuid::get),
+                MemberGroup.Recent to recent.mapNotNull(byUuid::get),
+                MemberGroup.Others to all.filter { it.uuid !in fronting && it.uuid !in recent },
+            ).filterValues { it.isNotEmpty() }
+        }
+
+    /** The picked members, in front order. */
+    val selected: List<Member>
+        get() = (members as? UiState.Content)?.value.orEmpty().associateBy { it.uuid }.let { selectedUuids.mapNotNull(it::get) }
+}

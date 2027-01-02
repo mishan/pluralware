@@ -9,8 +9,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.foggyden.pluralware.shared.FlakyClient
 import org.foggyden.pluralware.shared.api.PluralKitClient
@@ -18,6 +21,7 @@ import org.foggyden.pluralware.shared.api.PluralKitHttpException
 import org.foggyden.pluralware.shared.model.Switch
 import org.foggyden.pluralware.shared.preview.PreviewData
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
+import org.foggyden.pluralware.shared.ui.state.MemberGroup
 import org.foggyden.pluralware.shared.ui.state.UiState
 import org.foggyden.pluralware.shared.util.MainDispatcherRule
 import org.junit.Assert.assertEquals
@@ -64,6 +68,21 @@ class PickerViewModelTest {
         repository.forgetMembers()
 
         assertTrue(chosen !in vm.state.value.selectedUuids)
+    }
+
+    @Test
+    fun `a switch to a member deleted before it's sent goes back to the picker`() = runTest {
+        val vm = viewModel()
+        val chosen = vm.pickSomeoneElse()
+        vm.submitSelection(undoMillis = 5_000)
+        assertTrue(vm.state.value.canUndo)
+        coEvery { client.getOwnMembers() } returns PreviewData.members.filter { it.uuid != chosen }
+
+        repository.forgetMembers()
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.canUndo)
+        coVerify(exactly = 0) { client.registerSwitch(any()) }
     }
 
     @Test
@@ -133,6 +152,66 @@ class PickerViewModelTest {
         assertEquals(PreviewData.currentSwitch.members.map { it.uuid }, vm.state.value.selectedUuids)
         assertTrue(vm.state.value.seeded)
         assertEquals(UiState.Content(m), vm.state.value.members)
+    }
+
+    private fun switchOf(vararg who: Int) = Switch("s${who.toList()}", Instant.EPOCH, who.map { m[it] })
+
+    private fun PickerViewModel.order() = state.value.groups.mapValues { (_, all) -> all.map(m::indexOf) }
+
+    @Test
+    fun `lists who's fronting, then who was lately, newest first, then everyone else`() = runTest {
+        coEvery { client.getRecentSwitches(any()) } returns listOf(PreviewData.currentSwitch, switchOf(), switchOf(4, 3), switchOf(1), switchOf(4))
+        val vm = viewModel()
+        val order = mapOf(MemberGroup.Fronting to listOf(0, 3), MemberGroup.Recent to listOf(4, 1), MemberGroup.Others to listOf(2, 5))
+        assertEquals(order, vm.order())
+
+        // Nothing moves while it's open, whoever is picked and whatever changes elsewhere.
+        vm.pickSomeoneElse()
+        coEvery { client.getRecentSwitches(any()) } returns listOf(switchOf(5))
+        repository.forgetMembers()
+        assertEquals(order, vm.order())
+    }
+
+    @Test
+    fun `only a few are recent, so the rest stay where they always are`() = runTest {
+        val many = (0..9).map { m[0].copy(id = "$it", uuid = "$it", name = "$it") }
+        coEvery { client.getOwnMembers() } returns many
+        coEvery { client.getCurrentFronters() } returns null
+        coEvery { client.getRecentSwitches(any()) } returns listOf(Switch("s", Instant.EPOCH, many.reversed()))
+        val groups = viewModel().state.value.groups.mapValues { (_, all) -> all.map { it.name } }
+        assertEquals(mapOf(MemberGroup.Recent to listOf("9", "8", "7", "6", "5"), MemberGroup.Others to listOf("0", "1", "2", "3", "4")), groups)
+    }
+
+    @Test
+    fun `without the recent switches the list still shows, after a moment at most`() = runTest {
+        val order = mapOf(MemberGroup.Fronting to listOf(0, 3), MemberGroup.Others to listOf(1, 2, 4, 5))
+        coEvery { client.getRecentSwitches(any()) } throws IOException("offline")
+        assertEquals(order, viewModel().order())
+
+        coEvery { client.getRecentSwitches(any()) } coAnswers { awaitCancellation() }
+        val vm = viewModel()
+        assertEquals(emptyMap<MemberGroup, List<Int>>(), vm.order())
+        advanceTimeBy(1_001)
+        assertEquals(order, vm.order())
+    }
+
+    @Test
+    fun `recent switches are asked for once the members are known, or they'd be fetched twice`() = runTest {
+        val loaded = CompletableDeferred<Unit>()
+        coEvery { client.getOwnMembers() } coAnswers { loaded.await(); m }
+        coEvery { client.getRecentSwitches(any()) } returns listOf(switchOf(1))
+        val vm = viewModel()
+        coVerify(exactly = 0) { client.getRecentSwitches(any()) }
+
+        loaded.complete(Unit)
+        assertEquals(listOf(1), vm.order()[MemberGroup.Recent])
+    }
+
+    @Test
+    fun `changing an earlier switch lists who was in it first`() = runTest {
+        coEvery { client.getRecentSwitches(any()) } returns listOf(PreviewData.currentSwitch)
+        val vm = PickerViewModel(repository, editing = PickerViewModel.Editing("old", listOf(m[2].uuid)))
+        assertEquals(mapOf(MemberGroup.Fronting to listOf(2), MemberGroup.Recent to listOf(0, 3), MemberGroup.Others to listOf(1, 4, 5)), vm.order())
     }
 
     @Test
@@ -380,5 +459,124 @@ class PickerViewModelTest {
         advanceUntilIdle()
 
         assertEquals(who, told.single().members.map { it.uuid })
+    }
+
+    /** Alex and Dani fronting, Bea picked instead, and the switch confirmed with five seconds to undo it. */
+    private suspend fun TestScope.confirming(flaky: FlakyClient, told: MutableList<Switch>): Pair<PickerViewModel, List<String>> {
+        val vm = PickerViewModel(PluralKitRepository(flaky) { told += it }, confirmationLingerMillis = 0)
+        advanceUntilIdle()
+        val who = listOf(flaky.pk.getOwnMembers().last().uuid)
+        vm.deselectAll()
+        vm.toggle(who.single())
+        vm.submitSelection(undoMillis = 5_000)
+        return vm to who
+    }
+
+    @Test
+    fun `a switch that can be undone reaches nobody until the time is up, then is sent once`() = runTest {
+        val flaky = FlakyClient()
+        val told = mutableListOf<Switch>()
+        val before = flaky.pk.getCurrentFronters()
+        val (vm, who) = confirming(flaky, told)
+
+        // Nothing can change what is about to be sent, or send it twice.
+        vm.toggle(before!!.members.first().uuid)
+        vm.deselectAll()
+        vm.submitSelection(undoMillis = 5_000)
+        advanceTimeBy(4_999)
+        assertTrue(vm.state.value.canUndo)
+        assertEquals(before, flaky.pk.getCurrentFronters())
+
+        advanceUntilIdle()
+        assertFalse(vm.state.value.canUndo)
+        assertTrue(vm.state.value.confirmed)
+        assertEquals(listOf(who), told.map { t -> t.members.map { it.uuid } })
+    }
+
+    @Test
+    fun `the same switch made elsewhere before the time is up is what was asked for, not a failure`() = runTest {
+        val flaky = FlakyClient()
+        val told = mutableListOf<Switch>()
+        val repository = PluralKitRepository(flaky) { told += it }
+        val vm = PickerViewModel(repository, confirmationLingerMillis = 0)
+        advanceUntilIdle()
+        val done = mutableListOf<Unit>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.doneEvents.collect { done += it } }
+        vm.deselectAll()
+        vm.submitSelection(undoMillis = 5_000)
+        flaky.pk.registerSwitch(emptyList())
+        repository.refreshFronters()
+        advanceUntilIdle()
+
+        assertEquals(1, done.size)
+        assertTrue(vm.state.value.members is UiState.Content)
+        assertEquals(emptyList<Switch>(), told)
+    }
+
+    @Test
+    fun `undo sends nothing, ever, and keeps what was picked to change and confirm again`() = runTest {
+        val flaky = FlakyClient()
+        val told = mutableListOf<Switch>()
+        val before = flaky.pk.getCurrentFronters()
+        val (vm, who) = confirming(flaky, told)
+
+        vm.undo()
+        advanceUntilIdle()
+        assertEquals(before, flaky.pk.getCurrentFronters())
+        assertEquals(who, vm.state.value.selectedUuids)
+        assertFalse(vm.state.value.canUndo)
+
+        val also = before!!.members.first().uuid
+        vm.toggle(also)
+        vm.submitSelection(undoMillis = 5_000)
+        advanceUntilIdle()
+        assertEquals(listOf(who + also), told.map { t -> t.members.map { it.uuid } })
+    }
+
+    @Test
+    fun `looking away sends it at once, and only once, and never what was undone`() = runTest {
+        for (undone in listOf(false, true)) {
+            val flaky = FlakyClient()
+            val told = mutableListOf<Switch>()
+            val (vm, who) = confirming(flaky, told)
+            if (undone) vm.undo()
+
+            vm.sendPending()
+            runCurrent()
+            val sent = if (undone) emptyList() else listOf(who)
+            assertEquals("undone: $undone", sent, told.map { t -> t.members.map { it.uuid } })
+
+            vm.sendPending()
+            advanceUntilIdle()
+            assertEquals("undone: $undone", sent, told.map { t -> t.members.map { it.uuid } })
+        }
+    }
+
+    @Test
+    fun `a switch that got no answer says so, keeps who it was to, and is sent again without a wait`() = runTest {
+        val flaky = FlakyClient()
+        val told = mutableListOf<Switch>()
+        val (vm, who) = confirming(flaky, told)
+        val outcomes = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.outcomes.collect { outcomes += it } }
+        flaky.refuseNextWrite = IOException("Network unreachable")
+        advanceUntilIdle()
+
+        assertEquals(listOf(false), outcomes)
+        assertEquals(who, vm.state.value.unsent?.map { it.uuid })
+
+        vm.retry()
+        runCurrent()
+        assertEquals(null, vm.state.value.unsent)
+        assertEquals(listOf(who), told.map { t -> t.members.map { it.uuid } })
+        assertEquals(listOf(false, true), outcomes)
+    }
+
+    @Test
+    fun `confirming who's already fronting has nothing to undo`() = runTest {
+        val vm = PickerViewModel(PluralKitRepository(FlakyClient()), confirmationLingerMillis = 0)
+        advanceUntilIdle()
+        vm.submitSelection(undoMillis = 5_000)
+        assertFalse(vm.state.value.canUndo)
     }
 }

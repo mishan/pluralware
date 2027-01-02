@@ -13,7 +13,8 @@ sends nothing to its developer.
   list, and the current fronters for the widget, complication and tile.
 - **Friend notifications**, if you share switches, name only the members you choose; anyone else
   in front shows as "someone". Sharing tells friends who's fronting even if your front is private
-  in PluralKit. Only the friends you add hear anything.
+  in PluralKit. Only the friends you add hear anything. The phone and the watch each keep, encrypted,
+  the last message they sent each friend, until you remove them or disconnect.
   - Private notifications are end-to-end encrypted. The push service that delivers them can't
     read them.
   - Simple (ntfy) notifications can be read by whoever runs the ntfy server.
@@ -23,13 +24,14 @@ sends nothing to its developer.
   and the names of the members you chose to share. It never holds your PluralKit token. It runs
   on a server you control, and it writes the notifications it sends, so whoever runs it can read
   them, Private ones included.
-- **Following friends** uses UnifiedPush and the distributor app you choose (such as ntfy).
+- **Following friends** uses UnifiedPush and the distributor app you choose (such as ntfy). What each
+  system tells you, its latest 100 switches, is kept encrypted on your phone until you unfollow it.
 
 Nothing is backed up or transferred to a new device: the encryption key never leaves the device.
 Disconnecting in the app's settings deletes your token and sharing settings from the phone. The
 watch deletes its copies when it next syncs with the phone. The relay is told to delete its copy;
 if it can't be reached, the app keeps its address and admin secret, and tries again each time you
-open sharing settings, until it succeeds or you tell it to forget the relay. Uninstalling deletes
+open Settings, until it succeeds or you tell it to forget the relay. Uninstalling deletes
 everything the app stored on the device.
 
 ## Contact

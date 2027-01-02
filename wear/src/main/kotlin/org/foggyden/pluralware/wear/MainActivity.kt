@@ -1,6 +1,7 @@
 package org.foggyden.pluralware.wear
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -50,14 +51,22 @@ import org.foggyden.pluralware.shared.session.SessionHolder
 import org.foggyden.pluralware.shared.settings.LocalSettingsStore
 import org.foggyden.pluralware.shared.settings.SettingsStore
 import org.foggyden.pluralware.wear.complication.FronterSurfaces
+import org.foggyden.pluralware.wear.ui.DimmingApp
 import org.foggyden.pluralware.wear.ui.PluralWareApp
 import org.foggyden.pluralware.wear.ui.components.CenteredMessage
-import org.foggyden.pluralware.wear.ui.theme.PluralWareTheme
 
 class MainActivity : ComponentActivity() {
 
+    private var pickerAsked by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pickerAsked = intent.asksForPicker()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pickerAsked = savedInstanceState == null && intent.asksForPicker()
         // Benchmark variant skips encrypted storage and pre-seeds a token so
         // the baseline-profile producer can drive the real screens without a
         // paired phone. Production builds always take the encrypted path.
@@ -78,33 +87,49 @@ class MainActivity : ComponentActivity() {
             val token by tokenStore.tokenFlow.collectAsState()
             val scope = rememberCoroutineScope()
             val sessions: SessionHolder = viewModel()
-            when (val t = token) {
-                null -> {
-                    SideEffect { sessions.end() }
-                    PluralWareTheme { WaitingForPairingScreen(openOnPhone = { openOnPhone(applicationContext) }) }
-                }
-                // Keyed on the raw token so a replacement starts from scratch:
-                // a new session (repository and ViewModel store) and a new nav
-                // graph. Without it the screens' ViewModels would outlive the
-                // swap and keep polling the old system with the old token.
-                else -> key(t.raw) {
-                    val session = sessions.sessionFor(t) { newRepository(t, applicationContext) }
-                    ConnectedApp(
-                        session = session,
-                        settingsStore = settingsStore,
-                        onSignOut = {
-                            scope.launch {
-                                tokenStore.clear()
-                                EncryptedSharingStore.get(applicationContext).clear()
-                                FronterSurfaces.onTokenChanged(applicationContext)
-                            }
-                        },
-                    )
+            DimmingApp {
+                when (val t = token) {
+                    null -> {
+                        SideEffect {
+                            sessions.end()
+                            pickerAsked = false
+                        }
+                        WaitingForPairingScreen(openOnPhone = { openOnPhone(applicationContext) })
+                    }
+                    // Keyed on the raw token so a replacement starts from scratch:
+                    // a new session (repository and ViewModel store) and a new nav
+                    // graph. Without it the screens' ViewModels would outlive the
+                    // swap and keep polling the old system with the old token.
+                    else -> key(t.raw) {
+                        val session = sessions.sessionFor(t) { newRepository(t, applicationContext) }
+                        ConnectedApp(
+                            session = session,
+                            settingsStore = settingsStore,
+                            pickerAsked = pickerAsked,
+                            onPickerOpened = { pickerAsked = false },
+                            onSignOut = {
+                                scope.launch {
+                                    tokenStore.clear()
+                                    EncryptedSharingStore.get(applicationContext).clear()
+                                    FronterSurfaces.onTokenChanged(applicationContext)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
     }
+
+    companion object {
+        /** True to open on the picker rather than the home screen. */
+        const val EXTRA_PICKER = "org.foggyden.pluralware.PICKER"
+    }
 }
+
+/** Brought back from recents, the app gets the intent it first came with: that asks for nothing. */
+internal fun Intent.asksForPicker() =
+    getBooleanExtra(MainActivity.EXTRA_PICKER, false) && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 
 private fun newRepository(token: PluralKitToken, appContext: Context): PluralKitRepository {
     val client = if (BuildConfig.BENCHMARK) {
@@ -135,6 +160,8 @@ private val announcer = SwitchAnnouncer(BuildConfig.VERSION_NAME) { context, gon
 private fun ConnectedApp(
     session: Session,
     settingsStore: SettingsStore,
+    pickerAsked: Boolean,
+    onPickerOpened: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     // The screens' ViewModels (through the nav graph's back-stack entries)
@@ -165,7 +192,7 @@ private fun ConnectedApp(
         }
     }
     CompositionLocalProvider(LocalViewModelStoreOwner provides session) {
-        PluralWareApp(repository = session.repository, settingsStore = settingsStore, onSignOut = onSignOut)
+        PluralWareApp(session.repository, settingsStore, onSignOut, pickerAsked, onPickerOpened)
     }
 }
 

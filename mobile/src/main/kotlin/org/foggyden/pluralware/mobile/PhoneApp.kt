@@ -1,5 +1,6 @@
 package org.foggyden.pluralware.mobile
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -8,6 +9,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -17,6 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -25,18 +30,19 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
-import org.foggyden.pluralware.mobile.following.FollowingScreen
+import org.foggyden.pluralware.mobile.following.FollowScreen
+import org.foggyden.pluralware.mobile.following.FollowedScreen
 import org.foggyden.pluralware.mobile.following.FollowingViewModel
-import org.foggyden.pluralware.mobile.sharing.SharingScreen
 import org.foggyden.pluralware.mobile.sharing.SharingViewModel
+import org.foggyden.pluralware.mobile.sharing.settingsRoutes
 import org.foggyden.pluralware.mobile.ui.ConnectScreen
 import org.foggyden.pluralware.mobile.ui.ConnectViewModel
-import org.foggyden.pluralware.mobile.ui.SettingsScreen
 import org.foggyden.pluralware.mobile.ui.SettingsViewModel
 import org.foggyden.pluralware.mobile.ui.members.MemberEditorScreen
 import org.foggyden.pluralware.mobile.ui.members.MembersScreen
-import org.foggyden.pluralware.mobile.ui.screens.FrontersScreen
 import org.foggyden.pluralware.mobile.ui.screens.HistoryScreen
+import org.foggyden.pluralware.mobile.ui.screens.HomeActions
+import org.foggyden.pluralware.mobile.ui.screens.HomeScreen
 import org.foggyden.pluralware.mobile.ui.screens.PickerScreen
 import org.foggyden.pluralware.mobile.widget.PhoneWidgetSurfaces
 import org.foggyden.pluralware.shared.handoff.MemberSync
@@ -65,21 +71,40 @@ object Routes {
 
     fun editMember(uuid: String) = "members/$uuid"
     const val SETTINGS = "settings"
-    const val SHARING = "sharing"
-    const val FOLLOWING = "following"
+    const val NAMED = "settings/named"
+    const val FRIENDS = "settings/friends"
+    const val ADD_FRIEND = "settings/friends/add"
+    const val FOLLOW_CODE = "settings/friends/code"
+    const val FRIEND = "settings/friends/{id}"
+    const val NTFY = "settings/ntfy"
+    const val RELAY = "settings/relay"
+
+    fun friend(id: String) = "settings/friends/$id"
+
+    const val FOLLOW = "follow"
+    const val FOLLOWED = "followed/{instance}"
+
+    fun followed(instance: String) = FOLLOWED_PREFIX + instance
+
+    /** The follow a [followed] route is for; null if it's another route. */
+    fun followedInstance(route: String): String? =
+        if (route.startsWith(FOLLOWED_PREFIX)) route.removePrefix(FOLLOWED_PREFIX) else null
+
+    private const val FOLLOWED_PREFIX = "followed/"
 }
 
 /**
- * Signed out: connect, or follow others. Signed in: the same three screens as
- * the watch, plus settings, sharing and following.
+ * One home for everyone: your system, and the systems you follow. A PluralKit
+ * token adds the screens that need one: the watch's three, members, and most
+ * of settings (docs/phone-ui-design.md).
  *
  * As on the watch, everything signed in hangs off a [Session] keyed on the
  * token: its repository, and the store the screens' ViewModels live in. A new
  * token or a sign-out starts from scratch, so no screen keeps talking to
  * PluralKit with a token that's gone.
  *
- * [requestedRoute] is a screen asked for from outside, such as Following from
- * a friend's notification; [onRequestHandled] runs once it's open.
+ * [requestedRoute] is a screen asked for from outside, such as a followed
+ * system from its notification; [onRequestHandled] runs once it's open.
  */
 @Composable
 fun PhoneApp(graph: AppGraph, requestedRoute: String?, onRequestHandled: () -> Unit) {
@@ -87,6 +112,8 @@ fun PhoneApp(graph: AppGraph, requestedRoute: String?, onRequestHandled: () -> U
     val sessions: SessionHolder = viewModel()
     val signedOut: SignedOutStore = viewModel()
     val current = token
+    // Signing out swaps every screen, so what's to come after it is kept out here.
+    var reconnecting by rememberSaveable { mutableStateOf(false) }
     key(current?.raw) {
         val owner: ViewModelStoreOwner
         val session: Session?
@@ -130,61 +157,112 @@ fun PhoneApp(graph: AppGraph, requestedRoute: String?, onRequestHandled: () -> U
         }
         CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
             val nav = rememberNavController()
-            NavHost(navController = nav, startDestination = if (session == null) Routes.CONNECT else Routes.HOME) {
-                if (session == null) signedOutRoutes(graph, nav) else signedInRoutes(graph, session, nav)
-                composable(Routes.FOLLOWING) {
-                    val context = LocalContext.current.applicationContext
-                    FollowingScreen(
-                        viewModel = viewModel(factory = FollowingViewModel.Factory(graph.followingStore, context)),
-                        onBack = { nav.popBackStack() },
-                    )
-                }
+            val context = LocalContext.current.applicationContext
+            val following: FollowingViewModel = viewModel(factory = FollowingViewModel.Factory(graph.followingStore, context))
+            NavHost(navController = nav, startDestination = Routes.HOME) {
+                homeRoutes(graph, session, following, nav, onReconnect = {
+                    reconnecting = true
+                    graph.account.signOutRejected()
+                })
+                if (session != null) sessionRoutes(graph, session, nav)
+                settingsRoutes(
+                    nav = nav,
+                    owner = owner,
+                    sharingFactory = SharingViewModel.Factory(
+                        graph.tokenStore, graph.sharingStore, context, graph.relayWrites, graph.announcer, graph.memberChanges,
+                    ),
+                    settingsFactory = session?.let { SettingsViewModel.Factory(it.repository, graph) },
+                )
             }
             LaunchedEffect(requestedRoute) {
-                when (requestedRoute) {
-                    Routes.FOLLOWING -> nav.navigate(Routes.FOLLOWING) { launchSingleTop = true }
-                    // Signed out, the picker's way in is Connect.
-                    Routes.PICK -> if (session != null) {
-                        nav.navigate(Routes.PICK) { launchSingleTop = true }
-                    } else {
-                        nav.popBackStack(Routes.CONNECT, inclusive = false)
-                    }
-                    else -> return@LaunchedEffect
-                }
+                val route = requestedRoute ?: return@LaunchedEffect
+                val instance = Routes.followedInstance(route)
+                // Not there to open: no longer followed, or the picker with no token. Home says what can be done.
+                val there = if (instance != null) following.follows.value.any { it.instance == instance } else session != null
+                if (there) nav.navigate(route) { launchSingleTop = true } else nav.popBackStack(Routes.HOME, inclusive = false)
                 onRequestHandled()
+            }
+            if (session == null) {
+                LaunchedEffect(Unit) {
+                    if (reconnecting) nav.navigate(Routes.CONNECT)
+                    reconnecting = false
+                }
             }
         }
     }
 }
 
-private fun NavGraphBuilder.signedOutRoutes(graph: AppGraph, nav: NavHostController) {
-    composable(Routes.CONNECT) {
-        ConnectScreen(
-            viewModel = viewModel(factory = ConnectViewModel.Factory(graph)),
-            onOpenFollowing = { nav.navigate(Routes.FOLLOWING) },
+/** Back from [entry], if it's still the screen showing: a second tap as it fades away would close Home too. */
+internal fun NavHostController.leave(entry: NavBackStackEntry) {
+    if (currentBackStackEntry == entry) popBackStack()
+}
+
+private fun NavGraphBuilder.homeRoutes(
+    graph: AppGraph,
+    session: Session?,
+    following: FollowingViewModel,
+    nav: NavHostController,
+    onReconnect: () -> Unit,
+) {
+    composable(Routes.HOME) { entry ->
+        // Only while it's the screen showing: a quick second tap would open a second screen.
+        fun open(route: String): Unit = if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(route) else Unit
+        val activity = LocalContext.current as Activity
+        HomeScreen(
+            repository = session?.repository,
+            settingsStore = graph.settingsStore,
+            connectPrompt = graph.connectPrompt,
+            following = following,
+            actions = HomeActions(
+                switch = { open(Routes.PICK) },
+                history = { open(Routes.HISTORY) },
+                members = { open(Routes.MEMBERS) },
+                settings = { open(Routes.SETTINGS) },
+                connect = { open(Routes.CONNECT) },
+                reconnect = onReconnect,
+                follow = { open(Routes.FOLLOW) },
+                openFollow = { open(Routes.followed(it.instance)) },
+                sendCode = { following.sendCode(activity, it) },
+                retryFollow = { following.retry(activity, it) },
+            ),
         )
+    }
+    if (session == null) {
+        composable(Routes.CONNECT) { entry ->
+            ConnectScreen(
+                viewModel = viewModel(factory = ConnectViewModel.Factory(graph)),
+                onBack = { nav.leave(entry) },
+            )
+        }
+    }
+    composable(Routes.FOLLOW) { entry ->
+        FollowScreen(
+            viewModel = following,
+            onBack = { nav.leave(entry) },
+            onFollowed = { instance ->
+                if (nav.currentBackStackEntry == entry) {
+                    nav.navigate(Routes.followed(instance)) { popUpTo(Routes.HOME) }
+                }
+            },
+        )
+    }
+    composable(Routes.FOLLOWED) { entry ->
+        val instance = entry.arguments?.getString("instance").orEmpty()
+        // Another system's notification reuses this entry.
+        key(instance) {
+            FollowedScreen(following, instance, onBack = { nav.leave(entry) }, onGone = { nav.leave(entry) })
+        }
     }
 }
 
-private fun NavGraphBuilder.signedInRoutes(graph: AppGraph, session: Session, nav: NavHostController) {
+private fun NavGraphBuilder.sessionRoutes(graph: AppGraph, session: Session, nav: NavHostController) {
     val repository = session.repository
     // Offered when PluralKit rejects the token; keeps sharing for reconnecting.
     val signOut = graph.account::signOutRejected
-    composable(Routes.HOME) {
-        FrontersScreen(
-            repository = repository,
-            settingsStore = graph.settingsStore,
-            onChangeFronters = { nav.navigate(Routes.PICK) },
-            onOpenHistory = { nav.navigate(Routes.HISTORY) },
-            onOpenMembers = { nav.navigate(Routes.MEMBERS) },
-            onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-            onSignOut = signOut,
-        )
-    }
-    composable(Routes.PICK) {
+    composable(Routes.PICK) { entry ->
         PickerScreen(
             repository = repository,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             onDone = { nav.popBackStack(Routes.HOME, inclusive = false) },
             onSignOut = signOut,
         )
@@ -192,7 +270,7 @@ private fun NavGraphBuilder.signedInRoutes(graph: AppGraph, session: Session, na
     composable(Routes.HISTORY) { entry ->
         HistoryScreen(
             repository = repository,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             // Only while it's the screen showing, as for Members.
             onChangeMembers = {
                 if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.fixMembers(it))
@@ -213,7 +291,7 @@ private fun NavGraphBuilder.signedInRoutes(graph: AppGraph, session: Session, na
     composable(Routes.MEMBERS) { entry ->
         MembersScreen(
             repository = repository,
-            onBack = { nav.popBackStack() },
+            onBack = { nav.leave(entry) },
             // Only while it's the screen showing: a quick second tap would open a second editor.
             onOpenMember = {
                 if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.editMember(it))
@@ -230,21 +308,6 @@ private fun NavGraphBuilder.signedInRoutes(graph: AppGraph, session: Session, na
             onBack = { back() },
             onSaved = { back() },
             onSignOut = signOut,
-        )
-    }
-    composable(Routes.SETTINGS) {
-        SettingsScreen(
-            viewModel = viewModel(factory = SettingsViewModel.Factory(repository, graph)),
-            onBack = { nav.popBackStack() },
-            onOpenSharing = { nav.navigate(Routes.SHARING) },
-            onOpenFollowing = { nav.navigate(Routes.FOLLOWING) },
-        )
-    }
-    composable(Routes.SHARING) {
-        val context = LocalContext.current.applicationContext
-        SharingScreen(
-            viewModel = viewModel(factory = SharingViewModel.Factory(graph.tokenStore, graph.sharingStore, context, graph.relayWrites)),
-            onBack = { nav.popBackStack() },
         )
     }
 }

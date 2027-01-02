@@ -123,6 +123,12 @@ The plaintext is small JSON:
 { "v": 1, "system": "<label>", "text": "Alex and Bea are fronting", "switchedAt": "2026-09-27T14:02:00Z" }
 ```
 
+A test message also has `"test": true`, and its own push `Topic`. It's shown beside the last switch and
+not kept as one. Receivers from before it existed show it as the latest until the next switch.
+
+A correction also has an `"id"`, so that a receiver can tell one from an equal one before it (a switch
+fixed to someone, away and back again) and from the same one delivered twice.
+
 - **Padded** to a fixed size bucket (512 bytes, or the next bucket up for unusually long names)
   before encryption, so the ciphertext's length doesn't give away how many names are in it.
 - **TTL of 12 hours.** A friend whose device is offline still gets the latest switch when it
@@ -130,8 +136,8 @@ The plaintext is small JSON:
   notification for that system, so a backlog collapses to the current state instead of a stack of
   stale ones.
 - **Gone subscriptions clean themselves up.** A `404` or `410` from an endpoint means the friend
-  unsubscribed or reinstalled; the sender drops that friend's subscription and shows it on the
-  sharing screen.
+  unsubscribed or reinstalled; the sender drops that friend's subscription and shows it in
+  Settings.
 
 **Encryption uses Tink's `apps-webpush`** (`com.google.crypto.tink:apps-webpush`, 1.15.0 when
 evaluated). It was evaluated in a scratch build:
@@ -180,8 +186,8 @@ to the receivers. "Reset sharing" generates a new key, after which friends must 
 
 ### 4.4 The Android receiver (in PluralWare)
 
-A **Following** section in the phone app lists the systems this person follows and each one's
-latest fronter line.
+Home in the phone app lists the systems this person follows and each one's latest fronter line, and
+each opens to the switches it has told them about (docs/phone-ui-design.md section 3).
 
 - It registers through the UnifiedPush connector library (`org.unifiedpush.android:connector`,
   one new dependency). The connector decrypts messages, and our code only posts the notification,
@@ -288,7 +294,7 @@ in both modes.
   - **Switched out**
 - **PluralKit's own privacy is respected.** Members whose PluralKit visibility is private start
   unselected and are labeled private in the picker. If the system's front privacy is private, the
-  sharing screen says so before the first friend is added. This means widening `MemberDto` and
+  app says so before the first friend is added. This means widening `MemberDto` and
   `SystemDto` with privacy fields, which CLAUDE.md asks to do deliberately; they drive only this
   screen.
 - **Names are display labels** (`Member.displayLabel`), the same as everywhere else in the app.
@@ -447,7 +453,7 @@ Where the code lives:
   with a Topic (`BadWebPushTopic`), so pushes to it carry none. The watch reports friends who stopped
   receiving to the phone. `WatchDataListenerService` stores the config the phone pushes, then
   deletes the DataItem. Either side's sign-out clears it.
-- Phone: **Share with friends** (`sharing/`) and **Following** (`following/`, with
+- Phone: **Settings** (`sharing/`) and following (`following/`, on Home, with
   `FollowPushService` as the UnifiedPush receiver).
 - Web: `web-receiver/`, with no dependencies and no build step. `.github/workflows/pages.yml`
   tests it and publishes it to GitHub Pages, whose address is `Invite.WEB_RECEIVER`.
@@ -462,9 +468,9 @@ Where the code lives:
 Differences from the plan above:
 
 - **Invites are links, shown as a QR code.** An invite is the web receiver's address with the invite
-  in the fragment, so a friend can scan it with any phone camera. PluralWare's Following screen
+  in the fragment, so a friend can scan it with any phone camera. **Follow someone** in PluralWare
   accepts the same link pasted in.
-- **Follow codes come back as text**, through any chat, and are pasted into the sharing screen.
+- **Follow codes come back as text**, through any chat, and are pasted into Settings, Friends, **Enter a follow code**.
   Scanning them would need a camera and a barcode scanner in the app, which isn't worth it yet.
 - Both formats are `pluralware-invite:` / `pluralware-follow:` plus base64url JSON, and the parsers
   find them anywhere in a message or a link.
@@ -474,7 +480,7 @@ Differences from the plan above:
     (`SharingStore.peerGoneFlow`) and skips them too, so a friend gone on one device isn't retried
     from the other. A device only ever reports its own findings, so marks can't echo, and a friend
     one device clears stays cleared once its next report replaces the last.
-  - The phone's sharing screen shows both devices' marks, and the relay's.
+  - The phone's Friends screens show both devices' marks, and the relay's.
   - A gone mark isn't permanent. The friend is retried once a day (`GoneFriends`), and a delivery
     clears the mark, so one misattributed 404 doesn't mute someone for good.
 - **A changed endpoint is loud.** When a follower's distributor moves them to a new endpoint, their
@@ -555,7 +561,7 @@ type one doesn't know made it fail on the whole config: the watch kept its old o
 members since unshared, still sending to friends since removed), and a relay refused every
 upload. From this release, each skips friends of a type it doesn't know and keeps the rest; a
 Discord channel then posts from whichever devices know it. A watch or relay from before this
-release still refuses, which the sharing screen's existing relay error and an update cover.
+release still refuses, which the existing relay error in Settings and an update cover.
 
 **The webhook is a credential**: anyone holding its URL can post to the channel.
 - Only the id (a snowflake, 17 to 20 digits) and token (`[A-Za-z0-9_-]+`) are kept, parsed from
@@ -566,7 +572,7 @@ release still refuses, which the sharing screen's existing relay error and an up
   URL, checks their shapes, and posts to the same rebuilt address.
 - Encrypted on the phone and the watch. The relay's copy is plaintext, like the ntfy topics and
   follow codes it already holds (a `0600` state file on Node, Durable Object storage on Workers).
-- After saving, the sharing screen shows the label and "Discord webhook", never the URL. No log
+- After saving, the friend's row shows the label and "Discord webhook", never the URL. No log
   line, failure reason or relay status entry includes it.
 - Removing the friend stops the posts but doesn't revoke the webhook: the screen says to delete
   it in Discord (Server Settings → Integrations → Webhooks) if it shouldn't be usable any more.
@@ -585,14 +591,14 @@ release still refuses, which the sharing screen's existing relay error and an up
 - 204: delivered.
 - 404 or 401: the webhook was deleted, or its token reset. The friend is gone, and unlike other
   friends, for good: Discord asks that a webhook answering 404 not be tried again, so it isn't
-  retried daily, only after the user pastes a new URL. The sharing screen says to make a new
+  retried daily, only after the user pastes a new URL. The app says to make a new
   webhook and paste it.
 - 429, or any other failure: not retried (there are no HTTP retries for any friend; one retry
   is for a dropped connection). Real rate limits are unlikely at a switch's pace.
-- Each friend's last failure is kept, by device, and shown on the sharing screen, so a failure
+- Each friend's last failure is kept, by device, and shown in Friends, so a failure
   that repeats on every switch (a forum channel's webhook, which needs a thread) is visible.
 
-**Adding one.** Share with friends gains "Discord channel": a label and the webhook URL. Saving
+**Adding one.** Adding a friend offers "A Discord channel": a label and the webhook URL. Saving
 first posts a test message ("PluralWare will post switches here.") with `?wait=true`, and saves
 only once Discord accepts it, which catches a mistyped URL, a deleted webhook and a forum
 channel before any switch depends on it.
@@ -616,9 +622,151 @@ broader than Simple mode, and the add screen says so.
   no URL in a failure, log or status.
 - Config: a Discord friend in the upload's JSON (interop test), in the watch's copy and through
   the `SharingHandoff` round trip; removing one drops its gone mark.
-- Sharing screen: the test post gating the save, the URL's errors, the last failure, the gone
+- Adding a channel: the test post gating the save, the URL's errors, the last failure, the gone
   wording.
 
 **As built.** All of the above, in three slices: the apps' sending, the relay's, and the sharing
 screen's "Add a Discord channel". The screen shows the phone's own last failure for each friend;
 the watch's and the relay's stay on them.
+
+## 16. Per-friend sharing
+
+Each friend gets their own **Who may be named**, instead of one list for everyone. A friend whose
+list hides everyone in front hears nothing about that switch. The phone UI it lives in is in
+docs/phone-ui-design.md.
+
+The rule that keeps every old peer safe: whatever an old watch, relay or phone reads is narrowed
+to what *every* friend may see. Old code therefore names fewer members, never more. New code
+reads the per-friend lists.
+
+### 16.1 Model
+
+- **Named list:** every `Friend` gains `named: Set<String>?`, the member uuids this friend may see.
+  - `null` means saved before this release and not yet migrated.
+  - An empty set means this friend may see no one.
+- **Migration:** on load, a friend with `named == null` gets the old global list. It's written
+  back on the next save.
+- **The global list:** `SharingConfig.sharedMemberUuids` becomes derived. On every save it's set
+  to the intersection of all friends' lists, for old peers (16.4, 16.5). It's no longer edited
+  directly. Pending friends (16.3) don't count toward it, since nothing is sent to them, and with
+  no friends it's empty.
+- **Code that reads the global list today** must change:
+  - `SwitchSharer` and `SwitchAnnouncer` word each friend's announcement from that friend's list.
+  - `SwitchAnnouncer.correct` decides whether a correction is news per friend, by comparing that
+    friend's before and after texts.
+  - `RelayNameSync` re-uploads when a renamed or deleted member is in any friend's list. Otherwise
+    a member named only to some friends would keep their old name at the relay.
+- **A new friend's list:**
+  - You choose, with nothing chosen for you: **Everyone except private members** (those private in
+    PluralKit) or **Only members I choose**. The friend can't be added until one is picked, whatever
+    the method. Either way the list can be adjusted before the invite goes out. Naming someone to
+    the wrong person can't be taken back, so it never happens by default (§6).
+  - Members created later aren't added to anyone's list. The friend screen shows them unchecked.
+
+### 16.2 What a friend is sent
+
+For each friend, the front is filtered to their `named` before wording:
+
+- **Some of the front named:** worded as today, the rest as "someone else".
+- **Members in front, none named:** nothing is sent to that friend.
+- **Switch-out:** "Switched out" is sent; it names no one.
+- **Corrections:** the same rule applies to the corrected front: a correction to a front that's all
+  hidden from a friend sends them nothing. One that is the same text for a friend isn't sent to
+  them either.
+
+Known costs of the decision to send nothing:
+- A follower's card keeps saying the last thing they were told ("Alex is fronting since 10:00")
+  while hidden members front.
+- A correction whose new front is all hidden from a friend leaves their earlier, wrong text
+  standing until the next switch they're told about. Taking it back would hint that someone hidden
+  is fronting.
+
+The wording fixtures (§15) are unchanged; new cases cover the skip.
+
+### 16.3 Adding a friend, and follow codes
+
+`settings/friends/add`:
+1. A name.
+2. The method: private invite, ntfy, or Discord channel. It comes before the members, since who can
+   read it bears on who you'd name.
+3. **Who may be named**, chosen as in 16.1, with a line saying how many members they may be told
+   about. ntfy and Discord friends are then saved straight away, with the list.
+4. **Private:** a new friend type, `pending`, is saved with the name, the list and a new invite
+   id. The invite (QR or link) carries that id as `i`.
+   - It's a type of its own, not a private friend without a code. Old watches and relays already
+     skip unknown types, and nothing sends to it, counts it as sharing, or uploads it.
+   - Pending friends show as "Waiting for a follow code", can show their invite again, and can be
+     removed.
+
+The follow code echoes `i`:
+- The receiving side keeps the invite's `i` with the follow, both PluralWare's `Follow` and the
+  browser page's stored record, and puts it in every code it makes, including one regenerated
+  after a push address changes.
+- Invite and follow code formats exist twice, in `Invites.kt` and `web-receiver/formats.js`, with
+  shared fixture strings, so both sides change together. Codes without `i` stay valid both ways.
+
+Pasting a follow code always ends on a confirmation screen: the code's own `name` and the member
+list that will apply.
+- **Its `i` matches a pending friend:** that friend's list.
+- **Its `i` matches an existing friend:** a re-sent code, after the friend's push address changed
+  or the same invite was opened twice. It replaces that friend's code and keeps their list.
+- **Its push address matches an existing friend:** the same as above, so a code pasted twice
+  never makes two friends.
+- **No match** (an older app or page, or an `i` whose pending friend was removed): you choose
+  which pending or existing friend it answers, or make it a new friend, choosing its list as in 16.1.
+
+An invite can be forwarded, and whoever opens it can answer a pending slot. The confirmation shows
+the name they gave, so a stranger's code can be noticed and declined.
+
+### 16.4 The relay
+
+- **The upload** keeps the top-level `names`, now holding only the members every friend may see,
+  and adds:
+  - `labels`: the labels of every member any friend may see;
+  - per friend, `named`, a list of uuids.
+- **A relay from before this** reads only `names`. It accepts the upload, and names only members
+  every friend may see, as "someone else" at worst. It never names a member to a friend who
+  shouldn't see them, and a narrowed list reaches it straight away.
+- **The new relay:**
+  - Takes an upload with `labels` and applies 16.2 per friend.
+  - A friend with no `named` there names no one; it never falls back to the top level.
+  - An upload without `labels` comes from a phone not yet updated, and is read as before: one
+    list for everyone.
+  - The relay is told the upload's shape by `labels` being there, not by a version number, since
+    the phone's JSON leaves out fields left at their defaults.
+- **Status:** `/status` reports the relay's version. The relay screen says "Update your relay to
+  share different members with different friends" when it's older. Until then, sharing works as
+  the narrowed list allows.
+
+### 16.5 The watch
+
+- **Applying the lists:** the watch's copy carries each friend's list, and the watch applies 16.2
+  as the phone does. A watch from before this ignores the lists and uses the global list, which
+  is now the intersection. So it names no one a friend can't see, though it may send "someone
+  else is fronting" where a new watch sends nothing.
+- **Size:** per-friend uuid lists grow as members × friends, and a large system could pass the
+  Data Layer's 100 KB per item. So the watch's copy carries one member uuid list, and each friend
+  refers to it by position.
+- **Failed pushes:** a failed push to the watch, silent today, is shown on the sharing settings,
+  since a watch left with an old copy keeps sending by it.
+
+### 16.6 Tests
+
+- Both sides, from shared fixtures: 16.2's rules (named, partly named, all hidden, switch-out,
+  corrections).
+- **Migration:** a friend with `named == null` gets the global list, and the global list becomes
+  the intersection on save.
+- **Readers of the global list:**
+  - a rename of a member named to one friend reaches the relay;
+  - a correction is judged per friend.
+- **Follow codes:**
+  - `i` round-tripped through invite and follow code, in both formats, with the shared fixtures;
+  - a regenerated code keeps `i`;
+  - a code without `i` parses.
+- **Pasting:** matching to a pending friend, an existing friend by `i` and by push address, and the
+  choice when nothing matches.
+- **Pending friends:** never sent to, uploaded or counted as sharing.
+- **Old peers:**
+  - an old relay's view of an upload names only the intersection;
+  - an upload without `labels` is read as before.
+- **Size:** the watch copy stays within its budget for a large system.

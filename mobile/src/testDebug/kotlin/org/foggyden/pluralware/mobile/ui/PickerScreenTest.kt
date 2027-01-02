@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -122,11 +123,14 @@ class PickerScreenTest {
     @Test
     fun `a long member list can be searched`() {
         val many = m + (1..6).map { Member("x$it", "uuid-x$it", "Extra $it", null, null, null, null) }
-        show(PickerState(members = UiState.Content(many), seeded = true))
+        show(PickerState(members = UiState.Content(many), seeded = true, fronting = listOf("uuid-x3"), recent = listOf("uuid-x2")))
 
         compose.onNodeWithText("Search members").performTextInput("ext")
 
-        compose.onNodeWithText("Extra 1").assertIsDisplayed()
+        // In the usual order, whoever is fronting.
+        val order = listOf("Extra 1", "Extra 2", "Extra 3")
+        assertEquals(order, order.sortedBy { checkNotNull(shown(it)) { it } })
+        compose.onNodeWithText("Fronting now").assertDoesNotExist()
         compose.onNodeWithText(m[0].name).assertDoesNotExist()
     }
 
@@ -179,6 +183,25 @@ class PickerScreenTest {
             for (text in texts) compose.onNodeWithText(text).assertIsDisplayed()
             compose.onNodeWithText("Confirm switch").assertDoesNotExist()
         }
+    }
+
+    private fun shown(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().singleOrNull()?.positionInRoot?.y
+
+    @Test
+    fun `members are listed under who's fronting, recent and the rest, unless there's only one group`() {
+        val grouped = selecting(m[4].uuid).copy(fronting = listOf(m[3].uuid), recent = listOf(m[1].uuid))
+        var state by mutableStateOf(grouped)
+        var editing by mutableStateOf(false)
+        compose.setContent { PluralWareTheme { PickerContent(state, {}, {}, {}, {}, {}, {}, editing) } }
+        val order = listOf("Fronting now", m[3].name, "Recent", m[1].name, "Everyone else", m[0].name)
+        assertEquals(order, order.sortedBy { checkNotNull(shown(it)) { it } })
+
+        editing = true
+        compose.onNodeWithText("In this switch").assertIsDisplayed()
+
+        state = selecting()
+        compose.onNodeWithText("Everyone else").assertDoesNotExist()
+        compose.onNodeWithText(m[0].name).assertIsDisplayed()
     }
 
     @Test

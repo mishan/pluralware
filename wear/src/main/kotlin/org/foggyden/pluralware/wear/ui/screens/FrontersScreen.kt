@@ -3,10 +3,11 @@ package org.foggyden.pluralware.wear.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,9 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,18 +36,20 @@ import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import org.foggyden.pluralware.shared.model.Member
 import org.foggyden.pluralware.shared.repository.PluralKitRepository
 import org.foggyden.pluralware.shared.settings.SettingsStore
 import org.foggyden.pluralware.wear.ui.LocalClock
+import org.foggyden.pluralware.wear.ui.LocalDimmed
 import org.foggyden.pluralware.wear.ui.components.EmptyScreen
 import org.foggyden.pluralware.wear.ui.components.ErrorScreen
+import org.foggyden.pluralware.wear.ui.components.FronterRow
 import org.foggyden.pluralware.wear.ui.components.LoadingScreen
-import org.foggyden.pluralware.wear.ui.components.MemberChip
-import org.foggyden.pluralware.shared.ui.elapsedSince
+import org.foggyden.pluralware.wear.ui.components.PinnedButton
+import org.foggyden.pluralware.wear.ui.components.PinnedButtonRoom
 import org.foggyden.pluralware.shared.ui.relativeTo
 import org.foggyden.pluralware.shared.ui.state.FronterStreak
 import org.foggyden.pluralware.shared.ui.state.FrontersState
@@ -71,11 +71,14 @@ fun FrontersScreen(
     val intervalSeconds by vm.refreshIntervalSeconds.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    val dimmed = LocalDimmed.current
+
     // Refresh whenever the screen becomes visible (screen wake / app foreground /
     // returning to this destination), then poll on the configured interval while
-    // visible. repeatOnLifecycle cancels the loop when the screen sleeps, so we
-    // never touch the network in the background.
-    LaunchedEffect(lifecycleOwner, intervalSeconds) {
+    // visible. repeatOnLifecycle cancels the loop when the app is left, and dimming
+    // does too: nobody's looking, though news from the phone is still fetched.
+    LaunchedEffect(lifecycleOwner, intervalSeconds, dimmed) {
+        if (dimmed) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             vm.poll()
             val seconds = intervalSeconds
@@ -119,7 +122,7 @@ private fun FrontersContent(
         return
     }
 
-    val listState = rememberScalingLazyListState()
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     // Returning from the picker pops back to this destination, so the list
     // state is preserved — including scroll position. After a new switch
     // (either one we just registered, or one another client pushed), snap
@@ -127,116 +130,74 @@ private fun FrontersContent(
     LaunchedEffect(switch.uuid) {
         listState.animateScrollToItem(0)
     }
-    ScalingLazyColumn(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-        state = listState,
-        anchorType = ScalingLazyListAnchorType.ItemCenter,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (switch.isSwitchOut) "Nobody fronting" else "Currently fronting",
-                    style = MaterialTheme.typography.caption1,
-                    color = MaterialTheme.colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.width(6.dp))
-                RefreshControl(refreshing = state.refreshing, onClick = onRefresh)
-            }
-        }
-
-        if (switch.isSwitchOut) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        ScalingLazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            state = listState,
+            // From the top rather than the middle, so two fronters fit above the button on a large watch.
+            autoCentering = null,
+            contentPadding = PaddingValues(top = 24.dp, bottom = PinnedButtonRoom),
+            anchorType = ScalingLazyListAnchorType.ItemCenter,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+        ) {
             item {
-                Text(
-                    text = "Switched out " + switch.timestamp.relativeTo(LocalClock.current.instant()),
-                    style = MaterialTheme.typography.body2,
-                    color = MaterialTheme.colors.onBackground,
-                    textAlign = TextAlign.Center,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = when {
+                            state.refreshFailed -> "Couldn't refresh"
+                            switch.isSwitchOut -> "Nobody fronting"
+                            else -> "Fronting now"
+                        },
+                        style = MaterialTheme.typography.caption1,
+                        color = if (state.refreshFailed) MaterialTheme.colors.error else MaterialTheme.colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    RefreshControl(refreshing = state.refreshing, onClick = onRefresh)
+                }
             }
-        } else {
-            items(switch.members, key = { it.uuid }) { member ->
-                val streak = state.streaks[member.uuid]
-                    ?: FronterStreak(since = switch.timestamp, truncated = false)
-                CyclingFronterChip(member = member, streak = streak)
+
+            if (switch.isSwitchOut) {
+                item {
+                    Text(
+                        text = "Switched out " + switch.timestamp.relativeTo(LocalClock.current.instant()),
+                        style = MaterialTheme.typography.body2,
+                        color = MaterialTheme.colors.onBackground,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                items(switch.members, key = { it.uuid }) { member ->
+                    val streak = state.streaks[member.uuid]
+                        ?: FronterStreak(since = switch.timestamp, truncated = false)
+                    FronterRow(member, streak)
+                }
             }
+
             item {
-                Text(
-                    text = "Since " + switch.timestamp.relativeTo(LocalClock.current.instant()),
-                    style = MaterialTheme.typography.caption2,
-                    color = MaterialTheme.colors.onSurfaceVariant,
+                Chip(
+                    onClick = onOpenHistory,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = {
+                        Text(
+                            text = "Recent switches",
+                            style = MaterialTheme.typography.button,
+                        )
+                    },
+                    colors = ChipDefaults.secondaryChipColors(),
                 )
             }
         }
-
-        item { Spacer(Modifier.height(4.dp)) }
-
-        item {
-            Chip(
-                onClick = onChangeFronter,
-                modifier = Modifier.fillMaxWidth(),
-                label = {
-                    Text(
-                        text = "Change fronter",
-                        style = MaterialTheme.typography.button,
-                    )
-                },
-                colors = ChipDefaults.primaryChipColors(),
-            )
-        }
-        item {
-            Chip(
-                onClick = onOpenHistory,
-                modifier = Modifier.fillMaxWidth(),
-                label = {
-                    Text(
-                        text = "Recent switches",
-                        style = MaterialTheme.typography.button,
-                    )
-                },
-                colors = ChipDefaults.secondaryChipColors(),
-            )
-        }
+        PositionIndicator(scalingLazyListState = listState)
+        PinnedButton("Switch", onClick = onChangeFronter, scrolls = listState)
     }
-}
-
-/**
- * Tappable fronter chip that cycles its secondary line between the member's
- * pronouns (default) and "Fronting for Xh".
- *
- * On the home screen we used to navigate to the picker on chip tap, but the
- * "Change fronter" pill below already does that — the chip is more useful
- * as an info surface. Cycle resets when the member or their streak changes.
- *
- * [streak] is this member's continuous-fronting streak across switches —
- * not the start of the current switch. A co-fronter who was already in the
- * previous switch shows their longer streak rather than being reset by a
- * new fronter joining. When [FronterStreak.truncated] is true (their streak
- * predates our history window), the duration is prefixed with ">".
- */
-@Composable
-private fun CyclingFronterChip(member: Member, streak: FronterStreak) {
-    val durationPrefix = if (streak.truncated) ">" else ""
-    // null in slot 0 = let MemberChip use its default (pronouns) fallback so
-    // members without pronouns show name-only on the default view.
-    val slots: List<String?> = listOf(
-        null,
-        "Fronting for $durationPrefix${streak.since.elapsedSince(LocalClock.current.instant())}",
-    )
-    var index by remember(member.uuid, streak) { mutableIntStateOf(0) }
-    MemberChip(
-        member = member,
-        secondaryLabel = slots[index],
-        onClick = { index = (index + 1) % slots.size },
-    )
 }
 
 /**

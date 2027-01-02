@@ -102,7 +102,7 @@ That's everything on the computer. You can close the terminal.
 
 ## 6. Connect your phone
 
-In PluralWare on your phone, open **Settings → Share with friends**, and scroll to **Relay**.
+In PluralWare on your phone, open **Settings → Relay**.
 
 1. Enter the relay's address from step 4 and the admin secret from step 3, then tap **Save relay**.
    The app shows a command starting `pk;s webhook`.
@@ -117,8 +117,8 @@ In PluralWare on your phone, open **Settings → Share with friends**, and scrol
 Now make a switch in Discord with `pk;switch`. Your friends should hear about it within a few
 seconds.
 
-To have switches posted to a Discord channel, add it under **Add a Discord channel** on the same
-screen: in Discord, open the channel's settings, then **Integrations** → **Webhooks** → **New
+To have switches posted to a Discord channel, open **Settings → Friends → Add a friend** and pick **A
+Discord channel**. In Discord, open the channel's settings, then **Integrations** → **Webhooks** → **New
 Webhook**, and **Copy Webhook URL**. Paste that link into the app and tap **Post a test message
 and add**. The relay posts there too, as long as it's up to date (see "Updating the relay").
 
@@ -127,7 +127,7 @@ a Discord bot or an automation service that announces your switches, the relay r
 
 ## Updating the relay
 
-New versions of PluralWare sometimes need a newer relay; the app's Relay section shows an error
+New versions of PluralWare sometimes need a newer relay; the app's Relay screen shows an error
 from the relay when that happens. To update:
 
 1. Download the ZIP again (step 1) and open a terminal in the new `relay` folder (step 2).
